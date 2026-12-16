@@ -5,6 +5,7 @@ import { STARTERS,evolutionStageForLevel,type StarterDefinition } from '../data/
 import { WeaponSystem } from '../systems/WeaponSystem'; import { WaveDirector } from '../systems/WaveDirector'; import { ParticleSystem } from '../systems/ParticleSystem'; import { calculateDamage,contactDamage } from '../systems/CombatSystem'; import { gainExperience, MAX_RUN_LEVEL, RARE_CANDY_DROP_CHANCE, xpToNext } from '../systems/Progression'; import { PokeApiService } from '../api/PokeApiService'; import type { Enemy } from '../entities/Enemy'; import { MAX_ITEM_SLOTS, MAX_WEAPON_SLOTS, type GameState } from '../types';
 import { gameLogoMarkup } from '../ui/GameLogo';
 import { menuIcon } from '../ui/MenuIcons';
+import { version } from '../../package.json';
 import { REGIONS } from '../data/regions';
 import { rollTier, type UpgradeTier } from '../data/rarities';
 
@@ -81,7 +82,10 @@ export class Game {
           </button>`).join('')}</div>
         </nav>
       </div>
-      <footer class="home-footer"><p class="fan-notice">${this.t(STRINGS.fanNotice)}</p></footer>
+      <footer class="home-footer">
+        <p class="fan-notice">${this.t(STRINGS.fanNotice)}</p>
+        <p class="home-version">${this.t('Versão')} ${version}</p>
+      </footer>
     </main>`;
     this.ui.querySelector('#play')?.addEventListener('click', () => this.showRegionSelection());
     for (const { id, open } of shortcuts) this.ui.querySelector(`#${id}`)?.addEventListener('click', open);

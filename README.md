@@ -1,5 +1,7 @@
 # PokéSurvivors
 
+**Version 0.0.1**
+
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout with up to six moves and six held items. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
 ## Getting started
@@ -17,6 +19,14 @@ Open the address shown by Vite. The other available scripts are listed below.
 - `npm run preview` serves the production build.
 - `npm run typecheck` runs TypeScript in strict mode.
 - `npm run test` runs the game logic tests with Vitest.
+
+## GitHub Pages
+
+1. In the repository, open **Settings → Pages** and select **GitHub Actions** as the source under **Build and deployment**.
+2. Open **Actions → Deploy to GitHub Pages**, select **Run workflow** on the `main` branch, and wait for the deployment to finish.
+3. Open the URL shown in the deployment summary or in **Settings → Pages**.
+
+Subsequent pushes to `main` run the tests, build the game, and publish `dist/` automatically.
 
 ## Controls
 

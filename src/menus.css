@@ -124,6 +124,7 @@
 .home-actions button:is(:hover, :focus-visible) .menu-arrow { opacity: 1; }
 .home-footer { padding-top: 12px; }
 .home-footer .fan-notice { margin-top: 0; }
+.home-version { margin: 6px 0 0; color: var(--muted-ink); font-size: 12px; }
 @media (max-width: 640px) {
   .home-showcase { min-height: 185px; }
   .home-showcase .hero { height: 76px; }

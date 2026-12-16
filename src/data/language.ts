@@ -7,6 +7,7 @@ export function normalizeLanguage(value: unknown): Language {
 }
 
 const ENGLISH: Readonly<Record<string, string>> = {
+  "Versão": "Version",
   "Escolha a região": "Choose a region",
   "Região": "Region",
   "Geração": "Generation",
