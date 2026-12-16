@@ -1,0 +1,77 @@
+# PokéSurvivors
+
+PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout with up to six moves and six held items. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
+
+## Getting started
+
+Requires Node.js 18 or later.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the address shown by Vite. The other available scripts are listed below.
+
+- `npm run build` checks types and builds the production version in `dist/`.
+- `npm run preview` serves the production build.
+- `npm run typecheck` runs TypeScript in strict mode.
+- `npm run test` runs the game logic tests with Vitest.
+
+## Controls
+
+- **Keyboard** — Use WASD or the arrow keys to move, `Esc` or `P` to pause, and `M` to mute.
+- **Touch** — Touch and drag on the left half of the screen to use the floating joystick. Tap buttons and cards to confirm.
+- **Gamepad** — Use the left stick to move, A to confirm, and Start to pause.
+- **Reward cards** — Click or tap the reward you want. The numbers shown identify the three choices.
+
+## How to play
+
+Bulbasaur, Charmander, and Squirtle are available from the start. Survive for ten minutes to unlock Pikachu. Exp. Candy grants XP. Each defeated enemy has a 0.4% chance to drop a Rare Candy, which grants one full level and preserves your accumulated XP until you reach the run's level cap. Berries restore HP, and you can spend Pokédollars on permanent upgrades at the Poké Mart. The Pokédex tracks encounters and defeats.
+
+Moves can reach level 8. When a move reaches its maximum level and you have its matching held item in your loadout, the next Poké Ball can evolve it. There are 13 moves, 13 evolved moves, and 15 held items. Your Pokémon also evolves at levels 16 and 32, or at level 24 for Pikachu.
+
+Onix appears at 5:00, Snorlax at 10:00, Gyarados at 15:00, and Mewtwo at 20:00. Minibosses and shiny enemies always drop Poké Balls. Defeat Mewtwo to win the run. If you lose all your HP, the run ends in defeat.
+
+## Sprites, network, and offline mode
+
+During the loading screen, the game downloads static PNGs from the official PokéAPI sprite repository. It makes up to six requests at a time, uses timeouts and retries, and automatically crops each sprite to its visible area. The game makes no requests during a run. If the network fails or a sprite cannot load, the game draws a procedural placeholder on the canvas and all gameplay mechanics remain available. The game synthesizes sound and music in real time through the Web Audio API without using audio files.
+
+## Debug mode
+
+Add `?debug=1` to the URL to use these shortcuts.
+
+- `F1` toggles FPS and object pool metrics.
+- `F2` toggles invincibility.
+- `F3` advances the timer by one minute.
+- `F4` gains one level.
+- `F5` spawns the next boss.
+- `F6` spawns a Poké Ball.
+
+In development, you can also access `window.__game` from the console.
+
+## Project structure
+
+- `src/core` contains the game loop, input, camera, audio, events, object pools, spatial grid, and save persistence.
+- `src/api` handles sprite loading and fallbacks.
+- `src/data` contains starters, moves, items, enemies, waves, types, shop data, and text.
+- `src/entities` contains the player, enemies, projectiles, and pickups.
+- `src/systems` contains combat, weapons, waves, progression, and particles.
+- `src/graphics` handles the procedural world and sprite rendering.
+- `src/ui` contains the HUD, menus, dialogs, and debug panel.
+- `tests` covers the spatial grid, data, waves, progression, and save system.
+
+## Design decisions
+
+- Moves share behavior by attack family. Evolved variants increase damage, area, and range while reusing collision logic.
+- The infinite map serves as scenery. The game prerenders 512-unit chunks and stores them in a least recently used (LRU) cache.
+- Beam, whip, and pulse damage uses an approximate circular hit area. This keeps collisions predictable and inexpensive when hundreds of entities are active.
+- The shop refunds a conservative amount per purchased level because the original specification left full refunds of past purchases undefined.
+- Optional PokéAPI metadata can load without delaying startup. The game stores required data and all Brazilian Portuguese names locally.
+- On small screens, compact slots and essential indicators leave more room for gameplay.
+
+## Credits and notice
+
+Game data and sprites come from [PokéAPI](https://pokeapi.co/) and [PokeAPI/sprites](https://github.com/PokeAPI/sprites).
+
+Nonprofit fan project. Pokémon © Nintendo/Game Freak/Creatures.

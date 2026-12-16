@@ -1,0 +1,2 @@
+import { describe,expect,it } from 'vitest'; import { GLOBAL_ENEMY_CAP,WAVES,spawnPosition } from '../src/data/waves';
+describe('ondas',()=>{it('cobrem 20 minutos sem buracos',()=>{expect(WAVES[0]?.startSec).toBe(0);expect(WAVES.at(-1)?.endSec).toBe(1200);for(let i=1;i<WAVES.length;i++)expect(WAVES[i]?.startSec).toBe(WAVES[i-1]?.endSec);});it('respeitam teto e spawn externo',()=>{expect(WAVES.every(w=>w.maxAlive<=GLOBAL_ENEMY_CAP)).toBe(true);for(let i=0;i<20;i++){const p=spawnPosition(0,0,480,270,i);expect(Math.abs(p.x)>480||Math.abs(p.y)>270).toBe(true);}});});

@@ -1,0 +1,5 @@
+export interface ShopUpgrade { id: string; name: string; description: string; baseCost: number; maxLevel: number; }
+export const SHOP_UPGRADES: readonly ShopUpgrade[] = [
+  {id:'vigor',name:'Vigor',description:'+5% de HP máximo',baseCost:80,maxLevel:5},{id:'power',name:'Poder',description:'+4% de dano',baseCost:90,maxLevel:5},{id:'agility',name:'Agilidade',description:'+3% de velocidade',baseCost:75,maxLevel:5},{id:'pocket-magnet',name:'Ímã de Bolso',description:'+10% de coleta',baseCost:70,maxLevel:5},{id:'growth',name:'Crescimento',description:'+4% de XP',baseCost:100,maxLevel:5},{id:'luck',name:'Sorte',description:'+3% de crítico e raridade',baseCost:120,maxLevel:5},{id:'wallet',name:'Carteira',description:'+5% de Pokédollars',baseCost:100,maxLevel:5},{id:'reroll',name:'Reroll',description:'+1 carga por partida',baseCost:250,maxLevel:3},{id:'banish',name:'Banir',description:'+1 carga por partida',baseCost:250,maxLevel:3},{id:'revive',name:'Reviver',description:'Ressurreição com 50% do HP',baseCost:1000,maxLevel:1},
+];
+export function shopCost(base: number, level: number): number { return Math.floor(base * Math.pow(1.6, level)); }
