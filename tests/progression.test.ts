@@ -1,5 +1,9 @@
 import { describe,expect,it } from 'vitest'; import { calculateDamage,contactDamage,scaledEnemyDamage,scaledEnemyHp } from '../src/systems/CombatSystem'; import { validChoices,xpToNext } from '../src/systems/Progression';
 import { Player } from '../src/entities/Player';
+it('aplica o bônus de dano crítico apenas aos acertos críticos', () => {
+  expect(calculateDamage(20, 0, 'normal', ['normal'], true, .15)).toBeCloseTo(33);
+  expect(calculateDamage(20, 0, 'normal', ['normal'], false, .15)).toBe(20);
+});
 it('mantém a vida exibida dentro do máximo mesmo com HP fracionário', () => {
   const player = new Player(4, 99.2);
   expect([player.displayedHp, player.displayedMaxHp]).toEqual([99, 99]);

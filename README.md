@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.19**
+**Version 0.0.22**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout that starts with three move slots and four held item slots. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
@@ -61,7 +61,7 @@ Onix appears at 5:00, Snorlax at 10:00, Gyarados at 15:00, and Mewtwo at 20:00. 
 
 Watch the ground for boss attack warnings. Onix marks three rockfall zones, Snorlax sends out a spreading shockwave, and Gyarados aims a jet of water. Mewtwo cycles between intersecting psychic beams, delayed Future Sight strikes, and a Shadow Ball projectile.
 
-Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run. Razor Claw adds 5 percentage points of critical hit chance per level before rarity bonuses.
+Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run. Razor Claw adds 5 percentage points of critical hit chance per level before rarity bonuses. Razor Fang adds 15 percentage points to the critical damage multiplier per level before rarity bonuses.
 
 When you run out of upgrades, choose a Berry to restore HP or a Magnet to collect the Exp. Candy and Pokédollars on the ground.
 

@@ -426,7 +426,7 @@ export class Game {
         shot.hitIds.add(enemy);
         const critical = Math.random() < this.player.stats.luck + this.player.stats.critChanceBonus;
         const definition = enemyById(enemy.definitionId);
-        const damage = calculateDamage(shot.damage, 0, shot.type, definition.types, critical);
+        const damage = calculateDamage(shot.damage, 0, shot.type, definition.types, critical, this.player.stats.critDamageBonus);
         const damageDone = damage * (shot.type === 'fire' ? 1 + .08 * dt : 1);
         if (this.player.stats.lifeSteal > 0) this.player.heal(Math.min(enemy.hp, damageDone) * this.player.stats.lifeSteal);
         enemy.hp -= damageDone;
@@ -526,7 +526,7 @@ export class Game {
       if (enemy.definitionId === 150) this.finish(true);
     }
   }
-  private spawnPickup(x: number, y: number, kind: PickupKind, value: number, fromCrate = false): boolean {
+  private spawnPickup(x: number, y: number, kind: PickupKind, value: number): boolean {
     let pickup = this.pickups.acquire();
     if (!pickup && kind === 'magnet') {
       const xp = this.pickups.items.find(item => item.active && item.kind === 'xp' && !item.magnetized);
@@ -536,7 +536,7 @@ export class Game {
       }
     }
     if (pickup) {
-      pickup.spawn(x, y, kind, value, fromCrate);
+      pickup.spawn(x, y, kind, value);
       return true;
     }
     if (kind === 'xp') {
@@ -566,8 +566,8 @@ export class Game {
     const loot = rollCrateLoot();
     if (!loot) return;
     this.worldRewardIcon = { x: object.x, y: object.y, ...loot, remaining: WORLD_REWARD_ICON_SECONDS };
-    if (!this.spawnPickup(object.x, object.y, loot.kind, loot.value, true)) {
-      if (loot.kind === 'magnet') this.activateMagnet(false);
+    if (!this.spawnPickup(object.x, object.y, loot.kind, loot.value)) {
+      if (loot.kind === 'magnet') this.activateMagnet(object.x, object.y);
       else this.collectGold(loot.value);
     }
   }
@@ -608,7 +608,7 @@ export class Game {
     } else if (pickup.kind === 'berry') {
       this.player.heal(pickup.value);
     } else if (pickup.kind === 'magnet') {
-      this.activateMagnet(!pickup.fromCrate);
+      this.activateMagnet(pickup.x, pickup.y);
     } else if (pickup.kind === 'capture') {
       const target = CAPTURE_STARTERS.find(starter => starter.line[0]!.id === pickup.value);
       if (!target || this.save.data.unlockedStarters.includes(target.id)) return;
@@ -619,11 +619,11 @@ export class Game {
       this.openChest();
     }
   }
-  private activateMagnet(showBanner = true): void {
+  private activateMagnet(x = this.player.x, y = this.player.y): void {
     for (const item of this.pickups.items) {
       if (item.active && (item.kind === 'xp' || item.kind === 'gold')) item.magnetized = true;
     }
-    if (showBanner) this.showBanner(this.t('Ímã coletado!'));
+    this.worldRewardIcon = { x, y, kind: 'magnet', value: 1, remaining: WORLD_REWARD_ICON_SECONDS };
   }
   private openLevelUp(): void {
     if (this.state !== 'PLAYING' || this.evolution) return;
@@ -827,6 +827,7 @@ export class Game {
       case 'lifeSteal': stats.lifeSteal += value; break;
       case 'luck': stats.luck += value; break;
       case 'critChance': stats.critChanceBonus += value; break;
+      case 'critDamage': stats.critDamageBonus += value; break;
     }
   }
   private checkEvolution(): void {
@@ -1026,7 +1027,7 @@ export class Game {
       if (!p.active || !this.camera.visible(p.x, p.y)) continue;
       const key = PICKUP_SPRITES[p.kind];
       const pulse = 1 + Math.sin(this.visualTime * 5 + p.x) * .08;
-      const size = p.kind === 'xp' || p.kind === 'gold' ? 15 : 25;
+      const size = p.kind === 'xp' || p.kind === 'gold' || p.kind === 'berry' ? 15 : 25;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = p.kind === 'capture' ? .34 : .18;

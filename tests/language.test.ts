@@ -175,6 +175,8 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   const pickups = game['pickups'].items.filter(item => item.active);
   game['collect'](pickups.find(item => item.kind === 'magnet')!);
   expect(pickups.filter(item => item.magnetized).map(item => item.kind)).toEqual(['xp', 'gold']);
+  expect(game['worldRewardIcon']).toMatchObject({ kind: 'magnet', x: 1500, y: 0 });
+  expect(game['banner']).toBe(0);
 
   const random = vi.spyOn(Math, 'random').mockReturnValueOnce(.1).mockReturnValueOnce(.7)
     .mockReturnValueOnce(.05).mockReturnValueOnce(.99);
@@ -220,6 +222,8 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game['spawnPickup'](1600, 0, 'xp', 5);
   game['selectChoice'](magnetChoice, false);
   expect(game['pickups'].items.find(item => item.active && item.kind === 'xp')?.magnetized).toBe(true);
+  expect(game['worldRewardIcon']?.kind).toBe('magnet');
+  expect(game['banner']).toBe(0);
   expect(game.state).toBe('PLAYING');
 
   game.save.data.coins = 10000;
@@ -356,10 +360,15 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(game['availableUpgrades']().find(choice => choice.id === 'bulldoze')?.description)
     .toContain('+20% de dano base · +5% de área base');
   expect(game['availableUpgrades']().some(choice => choice.id === 'razor-claw')).toBe(true);
+  const fangChoice = game['availableUpgrades']().find(choice => choice.id === 'razor-fang')!;
+  expect(fangChoice.name).toBe('Presa Afiada');
+  expect(game['choiceMarkup'](fangChoice, 0)).toContain('src="item-razor-fang"');
   const luckBeforeClaw = game.player.stats.luck;
   game['addPassive']('razor-claw', .07);
+  game['addPassive']('razor-fang', .07);
   expect(game.player.stats.luck).toBe(luckBeforeClaw);
   expect(game.player.stats.critChanceBonus).toBeCloseTo(.0535);
+  expect(game.player.stats.critDamageBonus).toBeCloseTo(.1605);
   const edgeEnemy = game['waves'].spawn(19, 0, 0, 0)!;
   edgeEnemy.x = 71;
   edgeEnemy.y = 0;
@@ -371,7 +380,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   } finally {
     critRoll.mockRestore();
   }
-  expect(edgeHp - edgeEnemy.hp).toBeCloseTo(15);
+  expect(edgeHp - edgeEnemy.hp).toBeCloseTo(16.605);
 
   game.start();
   startingObjects.length = 0;

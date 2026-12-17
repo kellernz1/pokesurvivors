@@ -9,6 +9,8 @@ export function normalizeLanguage(value: unknown): Language {
 const ENGLISH: Readonly<Record<string, string>> = {
   "Garra Afiada": "Razor Claw",
   "+5 pontos percentuais de chance de crítico": "+5 percentage points of critical hit chance",
+  "Presa Afiada": "Razor Fang",
+  "+15 pontos percentuais ao multiplicador de dano crítico": "+15 percentage points to the critical damage multiplier",
   "Quebrar caixa": "Break crate",
   "Colher Oran Berry": "Pick Oran Berry",
   "Missões diárias": "Daily Missions",
@@ -163,7 +165,6 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "SILHUETA NÃO IDENTIFICADA": "UNIDENTIFIED SPECIES",
   "AMEAÇA DETECTADA": "THREAT DETECTED",
   "NV.": "LV.",
-  "Ímã coletado!": "Magnet collected!",
   "inimigos": "enemies",
   "projéteis": "projectiles",
   "partículas": "particles",
