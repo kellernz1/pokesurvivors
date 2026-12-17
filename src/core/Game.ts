@@ -1,7 +1,7 @@
 import { Camera } from './Camera'; import { Input } from './Input'; import { AudioSynthesizer } from './AudioSynthesizer'; import { normalizeRenderResolution, SaveManager } from './SaveManager'; import { SpatialGrid } from './SpatialGrid'; import { Pool } from './Pool';
 import { LANGUAGES, normalizeLanguage, translate } from '../data/language';
 import { Player } from '../entities/Player'; import { Pickup,type PickupKind } from '../entities/Pickup'; import { WorldRenderer } from '../graphics/WorldRenderer'; import { SpriteRenderer } from '../graphics/SpriteRenderer'; import { SkillRenderer } from '../graphics/SkillRenderer'; import { STRINGS } from '../data/strings';
-import { CAPTURE_STARTERS,STARTERS,evolutionStageForLevel,rollCaptureEncounter,type CaptureEncounter,type StarterDefinition } from '../data/starters'; import { MAX_MOVE_LEVEL, WEAPONS } from '../data/weapons'; import { PASSIVES,type PassiveDefinition } from '../data/passives'; import { BASE_REWARD_CHOICES, getRunCapacity, SHOP_UPGRADES, shopCost, shopLevel } from '../data/shop'; import { enemyById,ENEMIES } from '../data/enemies';
+import { CAPTURE_STARTERS,STARTERS,evolutionStageForLevel,rollCaptureEncounter,type CaptureEncounter,type StarterDefinition } from '../data/starters'; import { MAX_MOVE_LEVEL, MOVE_DAMAGE_PER_LEVEL, WEAPONS, type WeaponDefinition } from '../data/weapons'; import { LEFTOVERS_REGEN_PER_LEVEL, MAX_PASSIVE_LEVEL, PASSIVES, passiveUpgradeValue, type PassiveDefinition } from '../data/passives'; import { BASE_REWARD_CHOICES, getRunCapacity, SHOP_UPGRADES, shopCost, shopLevel } from '../data/shop'; import { enemyById,ENEMIES } from '../data/enemies';
 import { dailyMissions } from '../data/dailyMissions';
 import { WeaponSystem } from '../systems/WeaponSystem'; import { WaveDirector } from '../systems/WaveDirector'; import { ParticleSystem } from '../systems/ParticleSystem'; import { calculateDamage,contactDamage } from '../systems/CombatSystem'; import { gainExperience, RARE_CANDY_DROP_CHANCE, xpToNext } from '../systems/Progression'; import { PokeApiService } from '../api/PokeApiService'; import type { Enemy } from '../entities/Enemy'; import { type GameState } from '../types';
 import { gameLogoMarkup } from '../ui/GameLogo';
@@ -19,7 +19,7 @@ import { WorldObjects, rollCrateLoot, ORAN_TREE_HEAL, type CrateLoot, type World
 import { drawWorldObject } from '../graphics/WorldObjectRenderer';
 
 interface PassiveSlot {id:string;level:number}
-interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve'|'consumable';tier?:UpgradeTier}
+interface Choice {id:string;name:string;description?:string;kind:'weapon'|'passive'|'evolve'|'consumable';tier?:UpgradeTier}
 type WorldRewardIcon = { x: number; y: number; remaining: number } & (CrateLoot | { kind: 'berry' });
 const GOLD_DROP_CHANCE = .09;
 const MAGNET_DROP_CHANCE = .004;
@@ -63,6 +63,8 @@ export class Game {
   private readonly bannedUpgrades = new Set<string>();
   private readonly capturePickups = new Pool<Pickup>(1, () => new Pickup());
   private captureEncounter?: CaptureEncounter;
+  private noticeSprite = '';
+  private noticeLabel = '';
   private dailySeconds = 0;
   private dailySaveSeconds = 0;
   private readonly worldObjects = new WorldObjects();
@@ -340,7 +342,7 @@ export class Game {
     if (this.time >= 600 && !this.save.data.unlockedStarters.includes('pikachu')) {
       this.save.data.unlockedStarters.push('pikachu');
       this.save.save();
-      this.showBanner(this.t('Pikachu foi desbloqueado!'));
+      this.showNotice(this.t('Pikachu foi desbloqueado!'), 'pokemon-25');
     }
     this.player.update(this.input.x, this.input.y, dt);
     const object = this.worldObjects.nearest(this.player.x, this.player.y);
@@ -349,8 +351,8 @@ export class Game {
       ? object.kind === 'crate' ? 'Quebrar caixa' : 'Colher Oran Berry'
       : '');
     this.camera.update(this.player.x, this.player.y, this.input.x, this.input.y, dt);
-    this.waves.update(this.time, this.player.x, this.player.y, dt, (name, boss) => {
-      this.showBanner(`${this.t(boss ? 'Chefe' : 'Próximo chefe')} · ${name}`);
+    this.waves.update(this.time, this.player.x, this.player.y, dt, (id, boss) => {
+      this.showNotice(enemyById(id).name, `pokemon-${id}`, this.t(boss ? 'Chefe' : 'Próximo chefe'));
       this.audio.play('boss');
       if (boss) this.boss = boss;
     }, this.player.stats.moveSpeed);
@@ -389,7 +391,7 @@ export class Game {
     enemy.maxHp = enemy.hp;
     enemy.captureTarget = true;
     this.captureEncounter = undefined;
-    this.showBanner(`${this.t('Alvo de captura')} · ${target.name}`);
+    this.showNotice(target.name, `pokemon-${enemy.definitionId}`, this.t('Alvo de captura'));
   }
   private combat(dt: number): void {
     const enemies = this.waves.enemies.items;
@@ -402,7 +404,7 @@ export class Game {
       const beam = shot.kind === 'beam';
       const whip = shot.kind === 'whip';
       const reach = beam || whip || shot.orbit || shot.kind === 'pulse'
-        ? radius + MAX_ENEMY_RADIUS + (beam ? 9 : 0)
+        ? radius + MAX_ENEMY_RADIUS + (beam ? shot.beamHalfWidth : 0)
         : radius;
       const axisX = beam || whip ? Math.cos(shot.angle) : 0;
       const axisY = beam || whip ? Math.sin(shot.angle) : 0;
@@ -415,10 +417,11 @@ export class Game {
         const dx = enemy.x - x;
         const dy = enemy.y - y;
         const distanceSquared = dx * dx + dy * dy;
+        const along = beam ? dx * axisX + dy * axisY : 0;
         if (beam) {
-          const along = dx * axisX + dy * axisY;
-          const nearest = Math.max(-radius, Math.min(radius, along));
-          if ((dx - nearest * axisX) ** 2 + (dy - nearest * axisY) ** 2 > (enemy.radius + 9) ** 2) continue;
+          if (along < -radius) continue;
+          const nearest = Math.max(-radius, Math.min(shot.beamEnd, along));
+          if ((dx - nearest * axisX) ** 2 + (dy - nearest * axisY) ** 2 > (enemy.radius + shot.beamHalfWidth) ** 2) continue;
         } else {
           if (distanceSquared > (radius + enemy.radius) ** 2) continue;
           if (whip && dx * axisX + dy * axisY < Math.sqrt(distanceSquared) * Math.cos(.95) - enemy.radius) continue;
@@ -444,7 +447,10 @@ export class Game {
         }
         if (!shot.orbit) {
           shot.pierce--;
-          if (shot.pierce < 0 && !beam) shot.active = false;
+          if (shot.pierce < 0) {
+            if (beam) shot.beamEnd = Math.max(-radius, Math.min(shot.beamEnd, along));
+            else shot.active = false;
+          }
         }
         if (enemy.hp <= 0) {
           this.killEnemy(enemy);
@@ -614,7 +620,7 @@ export class Game {
       if (!target || this.save.data.unlockedStarters.includes(target.id)) return;
       this.save.data.unlockedStarters.push(target.id);
       this.save.save();
-      this.showBanner(`${target.name} · ${this.t('Capturado!')}`);
+      this.showNotice(target.name, `pokemon-${pickup.value}`, this.t('Capturado!'));
     } else {
       this.openChest();
     }
@@ -643,7 +649,9 @@ export class Game {
     }
     const def = WEAPONS.find(item => item.id === evolution.id)!;
     const base = `${this.t('Evolui')} ${this.t(def.name)}`;
-    const description = def.id === 'psybeam' ? `${base} · ${this.t('Perfuração')} +99` : base;
+    const description = def.id === 'psybeam'
+      ? `${base} · ${this.t('Perfuração')} +99 · ${this.t('Maior alcance e largura')}`
+      : base;
     this.showChoices('Poké Ball!', [{ id: `evolve:${evolution.id}`, name: this.t(def.evolvedName), description, kind: 'evolve' }], true);
   }
   private availableUpgrades(): Choice[] {
@@ -657,20 +665,14 @@ export class Game {
       if (this.bannedUpgrades.has(def.id)) continue;
       const slot = this.weapons.slots.find(item => item.id === def.id);
       if (slot ? slot.level >= MAX_MOVE_LEVEL : !hasWeaponSlot) continue;
-      let description = this.t(slot ? '+20% de dano base' : 'Novo golpe');
-      if (slot && def.id === 'psybeam') description += ` · ${this.t('Perfuração')} +1`;
-      if (slot && def.pulse) description += ` · +${Math.round(def.pulse.areaPerLevel * 100)}% ${this.t('de área base')}`;
-      choices.push({ id: def.id, name: this.t(def.name), description, kind: 'weapon' });
+      choices.push({ id: def.id, name: this.t(def.name), kind: 'weapon' });
     }
     for (const def of PASSIVES) {
       if (this.bannedUpgrades.has(def.id)) continue;
       const slot = this.passives.find(item => item.id === def.id);
-      if (slot ? slot.level >= def.maxLevel : !hasItemSlot) continue;
+      if (slot ? slot.level >= MAX_PASSIVE_LEVEL : !hasItemSlot) continue;
       if (def.stat === 'typeDamage' && !usableTypes.has(def.type)) continue;
-      const description = def.stat === 'typeDamage'
-        ? this.t('+8% de dano do tipo')
-        : this.t(def.description);
-      choices.push({ id: def.id, name: this.t(def.name), description, kind: 'passive' });
+      choices.push({ id: def.id, name: this.t(def.name), kind: 'passive' });
     }
     return choices;
   }
@@ -746,6 +748,32 @@ export class Game {
     buttons[0]?.focus({ preventScroll: true });
     if (this.gamepadNavigation) focusGamepadMenu(this.gamepadMenu());
   }
+  private rewardNumber(value: number): string {
+    return value.toLocaleString(this.save.data.options.language, { maximumFractionDigits: 3 });
+  }
+
+  private weaponRewardDescription(weapon: WeaponDefinition, level: number | undefined, bonus: number): string {
+    if (!level) {
+      const damage = this.rewardNumber(weapon.damage * (1 + bonus));
+      return `${this.t('Novo golpe')} · ${this.t('{valor} de dano base').replace('{valor}', damage)}`;
+    }
+    const damage = this.rewardNumber((MOVE_DAMAGE_PER_LEVEL + bonus) * 100);
+    const effects = [`+${damage}% ${this.t('de dano base')}`];
+    if (weapon.id === 'psybeam') effects.push(`${this.t('Perfuração')} +1`);
+    if (weapon.pulse) effects.push(`+${this.rewardNumber(weapon.pulse.areaPerLevel * 100)}% ${this.t('de área base')}`);
+    return effects.join(' · ');
+  }
+
+  private passiveRewardDescription(passive: PassiveDefinition, bonus: number): string {
+    const { stat, perLevel } = passive;
+    const multiplier = stat === 'regen' || stat === 'armor' || stat === 'amountBonus' ? 1 : 100;
+    const value = this.rewardNumber(Math.abs(passiveUpgradeValue(perLevel, bonus)) * multiplier);
+    const template = stat === 'typeDamage' ? '+{valor}% de dano do tipo' : passive.description;
+    const description = this.t(template).replace('{valor}', value);
+    if (stat !== 'healing') return description;
+    return description.replace('{regen}', this.rewardNumber(passiveUpgradeValue(LEFTOVERS_REGEN_PER_LEVEL, bonus)));
+  }
+
   private choiceMarkup(choice: Choice, index: number): string {
     const evolved = choice.kind === 'evolve';
     const weapon = WEAPONS.find(item => item.id === choice.id.replace(/^evolve:/, ''));
@@ -760,11 +788,14 @@ export class Game {
     const progress = evolved ? this.t("GOLPE EVOLUÍDO") : choice.kind === 'consumable' ? this.t('USAR')
       : level ? `${this.t("NÍVEL")} ${level} → ${level + 1}` : this.t("NOVO");
     const tier = choice.tier;
+    const bonus = (tier?.percent ?? 0) / 100;
+    const description = choice.description ?? (weapon ? this.weaponRewardDescription(weapon, level, bonus)
+      : passive ? this.passiveRewardDescription(passive, bonus) : '');
     return `<button data-choice="${index}"${tier ? ` data-tier="${tier.id}"` : ''} class="card" style="--card-accent:${visual.color}">
       <span class="card-top"><kbd class="card-key">${index + 1}</kbd></span>
       <span class="card-art"><img src="${this.api.uiSprite(spriteKey)}" alt=""></span>
-      <span class="card-copy"><span class="card-rarity">${title}${tier ? ` <b class="upgrade-tier">${this.t(tier.label)} · +${tier.percent}% ${this.t(weapon ? 'de dano base' : 'de potência')}</b>` : ''}</span><strong>${choice.name}</strong>
-        <span class="card-detail"><small>${choice.description}</small>
+      <span class="card-copy"><span class="card-rarity">${title}${tier ? ` <b class="upgrade-tier">${this.t(tier.label)}</b>` : ''}</span><strong>${choice.name}</strong>
+        <span class="card-detail"><small>${description}</small>
           ${weapon || passive?.stat === 'typeDamage' ? `<span class="move-type">${this.t(MOVE_TYPE_LABELS[type] ?? type)}</span>` : ''}
         </span>
       </span>
@@ -794,7 +825,7 @@ export class Game {
     const def = PASSIVES.find(item => item.id === id);
     if (!def) return;
     const slot = this.passives.find(item => item.id === id);
-    if (slot ? slot.level >= def.maxLevel : this.passives.length >= this.runCapacity.items) return;
+    if (slot ? slot.level >= MAX_PASSIVE_LEVEL : this.passives.length >= this.runCapacity.items) return;
     if (slot) slot.level++;
     else this.passives.push({ id, level: 1 });
     this.applyPassive(def, bonus);
@@ -802,10 +833,10 @@ export class Game {
 
   private applyPassive(def: PassiveDefinition, bonus: number): void {
     const stats = this.player.stats;
-    const value = def.perLevel * (1 + bonus);
+    const value = passiveUpgradeValue(def.perLevel, bonus);
     switch (def.stat) {
       case 'typeDamage': stats.typeDamage[def.type] = (stats.typeDamage[def.type] ?? 0) + value; break;
-      case 'cooldownMult': stats.cooldownMult = Math.max(.35, stats.cooldownMult + value); break;
+      case 'cooldownMult': stats.cooldownMult = Math.max(.25, stats.cooldownMult + value); break;
       case 'regen': stats.regen += value; break;
       case 'pickupRadius': stats.pickupRadius *= 1 + value; break;
       case 'moveSpeed': stats.moveSpeed *= 1 + value; break;
@@ -822,7 +853,7 @@ export class Game {
       case 'projectileSpeedMult': stats.projectileSpeedMult += value; break;
       case 'goldMult': stats.goldMult += value; break;
       case 'xpMult': stats.xpMult += value; break;
-      case 'healing': stats.regen += .2 * (1 + bonus); stats.healingBonus += value; break;
+      case 'healing': stats.regen += passiveUpgradeValue(LEFTOVERS_REGEN_PER_LEVEL, bonus); stats.healingBonus += value; break;
       case 'reflect': stats.reflect += value; break;
       case 'lifeSteal': stats.lifeSteal += value; break;
       case 'luck': stats.luck += value; break;
@@ -856,7 +887,7 @@ export class Game {
     this.particles.burst(this.player.x, this.player.y - 28, '#fff2a5', 24);
     this.audio.play('level');
   }
-  private handleDeath():void{if(!this.reviveUsed&&(this.save.data.upgrades.revive??0)>0){this.reviveUsed=true;this.player.hp=this.player.stats.maxHp*.5;this.player.invulnerability=2;this.showBanner(this.t("Revive!"));}else this.finish(false);}
+  private handleDeath():void{if(!this.reviveUsed&&(this.save.data.upgrades.revive??0)>0){this.reviveUsed=true;this.player.hp=this.player.stats.maxHp*.5;this.player.invulnerability=2;this.showNotice(this.t("Revive!"),'item-revive');}else this.finish(false);}
   private finish(victory: boolean): void {
     if (this.state !== 'PLAYING') return;
     this.state = victory ? 'VICTORY' : 'GAME_OVER';
@@ -980,7 +1011,6 @@ export class Game {
     const particleMargin = 96 + 16 / scale + this.camera.shake;
     this.particles.draw(ctx, this.camera.x - halfWidth - particleMargin, this.camera.y - halfHeight - particleMargin,
       this.camera.x + halfWidth + particleMargin, this.camera.y + halfHeight + particleMargin, this.save.data.options.effectShadows);
-    if (this.banner > 0 && !this.evolution) this.drawBanner(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, width, height);
@@ -988,6 +1018,9 @@ export class Game {
       ctx.strokeStyle = `rgba(227,61,53,${this.player.hurtTime / HURT_SECONDS * .73})`;
       ctx.lineWidth = Math.max(8, Math.min(width, height) * .035);
       ctx.strokeRect(0, 0, width, height);
+    }
+    if (this.state === 'PLAYING' && this.banner > 0 && !this.evolution) {
+      this.drawNotice(ctx, width, height, Math.max(scale, width / 960));
     }
     this.input.draw(ctx);
   }
@@ -1054,24 +1087,35 @@ export class Game {
         hurt: player.hurtTime > 0, silhouette });
   }
 
-  private drawBanner(ctx: CanvasRenderingContext2D): void {
+  private drawNotice(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number): void {
     ctx.save();
-    ctx.globalAlpha = Math.min(1, this.banner * 3);
-    ctx.font = 'bold 23px Trebuchet MS, sans-serif';
-    const width = Math.min(this.camera.width - 32, ctx.measureText(this.bannerText).width + 52);
-    const x = this.camera.x - width / 2;
-    const y = this.camera.y - this.camera.height * .30;
-    ctx.fillStyle = '#fff6da';
-    ctx.fillRect(x, y, width, 46);
-    ctx.strokeStyle = '#173755';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, width, 46);
-    ctx.fillStyle = '#c18735';
-    ctx.fillRect(x + 1, y + 1, 5, 44);
-    ctx.fillStyle = '#173755';
-    ctx.textAlign = 'center';
+    const visibility = Math.min(1, this.banner * 4, (3 - this.banner) * 8);
+    ctx.globalAlpha = visibility;
+    ctx.translate(width / 2, height * .22 + (1 - visibility) * 8 * scale);
+    ctx.scale(scale, scale);
+    const nameFont = 'bold 24px Trebuchet MS, sans-serif';
+    const labelFont = 'bold 14px Trebuchet MS, sans-serif';
+    ctx.font = labelFont;
+    const labelWidth = ctx.measureText(this.noticeLabel).width;
+    ctx.font = nameFont;
+    const left = -(64 + Math.max(labelWidth, ctx.measureText(this.bannerText).width)) / 2;
+    this.sprites.draw(ctx, this.api.get(this.noticeSprite), left + 26, 19, 36);
+    ctx.strokeStyle = '#172d25';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(this.bannerText, this.camera.x, y + 23, width - 28);
+    const textX = left + 64;
+    const nameY = this.noticeLabel ? 9 : 0;
+    ctx.fillStyle = '#fff8e3';
+    ctx.strokeText(this.bannerText, textX, nameY);
+    ctx.fillText(this.bannerText, textX, nameY);
+    if (this.noticeLabel) {
+      ctx.font = labelFont;
+      ctx.fillStyle = '#ffe17a';
+      ctx.strokeText(this.noticeLabel, textX, -13);
+      ctx.fillText(this.noticeLabel, textX, -13);
+    }
     ctx.restore();
   }
   private drawEnemyEffects(ctx:CanvasRenderingContext2D,enemy:Enemy):void{ctx.save();ctx.translate(enemy.x,enemy.y-enemy.radius*.55);if(enemy.boss){ctx.globalAlpha=.18+Math.sin(this.visualTime*3)*.06;ctx.strokeStyle=enemy.definitionId===150?'#d98cff':'#ff665f';ctx.lineWidth=3;ctx.setLineDash([10,8]);ctx.beginPath();ctx.arc(0,0,enemy.radius*1.75+Math.sin(this.visualTime*2)*4,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);}if(enemy.shiny){ctx.fillStyle='#ffe86b';for(let i=0;i<3;i++){const angle=this.visualTime*1.8+i*Math.PI*2/3;const x=Math.cos(angle)*enemy.radius*1.35;const y=Math.sin(angle)*enemy.radius*.75;ctx.globalAlpha=.7;ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillRect(-2,-2,4,4);ctx.restore();}}if(enemy.statusTimer>0){const electric=enemy.statusSlow===0;ctx.globalAlpha=Math.min(1,enemy.statusTimer*2)*.75;ctx.strokeStyle=electric?'#ffe34d':'#8ceaff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,enemy.radius*.5,enemy.radius*1.05,enemy.radius*.32,0,0,Math.PI*2);ctx.stroke();for(let i=0;i<3;i++){const angle=this.visualTime*5+i*2.1;ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(Math.cos(angle)*enemy.radius-1,Math.sin(angle)*enemy.radius*.55-1,3,3);}}ctx.restore();}
@@ -1394,7 +1438,12 @@ export class Game {
     if (fromPause && !focusLanguage) back?.focus({ preventScroll: true });
   }
   private applyShop():void{const u=this.save.data.upgrades;this.player.stats.maxHp*=1+(u.vigor??0)*.05;this.player.hp=this.player.stats.maxHp;this.player.stats.damageMult+=(u.power??0)*.04;this.player.stats.moveSpeed*=1+(u.agility??0)*.03;this.player.stats.pickupRadius*=1+(u['pocket-magnet']??0)*.1;this.player.stats.xpMult+=(u.growth??0)*.04;this.player.stats.luck+=(u.luck??0)*.03;this.player.stats.goldMult+=(u.wallet??0)*.05;}
-  private showBanner(text:string):void{this.bannerText=text;this.banner=3;}
+  private showNotice(text: string, sprite: string, label = ''): void {
+    this.bannerText = text;
+    this.noticeSprite = sprite;
+    this.noticeLabel = label;
+    this.banner = 3;
+  }
   private renderHud(): void {
     this.ui.innerHTML = this.hud();
     this.interactionLabel = '';

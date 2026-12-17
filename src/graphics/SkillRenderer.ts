@@ -77,17 +77,23 @@ export class SkillRenderer {
   private drawBeam(ctx: CanvasRenderingContext2D, shot: Projectile, progress: number): void {
     ctx.rotate(shot.angle - shot.spin);
     const alpha = Math.sin(progress * Math.PI);
-    const length = shot.radius * 2;
+    const start = -shot.radius;
+    const length = shot.beamEnd - start;
+    if (length <= 0) return;
+    const width = shot.beamHalfWidth;
     ctx.globalAlpha = alpha * .32;
     ctx.fillStyle = shot.color;
-    ctx.fillRect(-length / 2, -9, length, 18);
+    ctx.fillRect(start, -width, length, width * 2);
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#fff';
-    ctx.fillRect(-length / 2, -2, length, 4);
+    ctx.fillRect(start, -width * .22, length, width * .44);
     ctx.strokeStyle = shot.color;
     ctx.lineWidth = 2;
-    ctx.strokeRect(-length / 2, -6, length, 12);
-    ctx.beginPath(); ctx.arc(length / 2, 0, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeRect(start, -width * .67, length, width * 1.34);
+    const cap = Math.min(width * .89, length / 2);
+    ctx.beginPath();
+    ctx.arc(shot.beamEnd - cap, 0, cap, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   private drawSlash(ctx: CanvasRenderingContext2D, shot: Projectile, progress: number): void {

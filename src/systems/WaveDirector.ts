@@ -1,15 +1,15 @@
 import { Pool } from '../core/Pool'; import { Random } from '../core/Random'; import { ENEMIES,enemyById } from '../data/enemies'; import { activeWave,GLOBAL_ENEMY_CAP,spawnPosition,WAVE_EVENTS } from '../data/waves'; import { Enemy } from '../entities/Enemy'; import { scaledEnemyDamage,scaledEnemyHp } from './CombatSystem';
 export class WaveDirector { readonly enemies=new Pool<Enemy>(GLOBAL_ENEMY_CAP,()=>new Enemy()); private budget=0;private eventIndex=0;readonly random=new Random();
   reset():void{this.enemies.clear();this.budget=0;this.eventIndex=0;}
-  update(time:number,px:number,py:number,dt:number,onEvent:(bossName:string,boss:Enemy|undefined)=>void,playerSpeed=110):void{const wave=activeWave(time);if(wave&&this.enemies.activeCount<wave.maxAlive){const t=(time-wave.startSec)/(wave.endSec-wave.startSec);this.budget+=((1-t)*wave.spawnStart+t*wave.spawnEnd)*dt;while(this.budget>=1&&this.enemies.activeCount<wave.maxAlive){this.budget--;this.spawn(this.random.pick(wave.enemyIds),px,py,time);}}
+  update(time:number,px:number,py:number,dt:number,onEvent:(bossId:number,boss:Enemy|undefined)=>void,playerSpeed=110):void{const wave=activeWave(time);if(wave&&this.enemies.activeCount<wave.maxAlive){const t=(time-wave.startSec)/(wave.endSec-wave.startSec);this.budget+=((1-t)*wave.spawnStart+t*wave.spawnEnd)*dt;while(this.budget>=1&&this.enemies.activeCount<wave.maxAlive){this.budget--;this.spawn(this.random.pick(wave.enemyIds),px,py,time);}}
     while (this.eventIndex < WAVE_EVENTS.length && time >= WAVE_EVENTS[this.eventIndex]!.at) {
       const event = WAVE_EVENTS[this.eventIndex++]!;
       if (!event.enemyId) continue;
-      if (event.kind === 'warning') onEvent(enemyById(event.enemyId).name, undefined);
+      if (event.kind === 'warning') onEvent(event.enemyId, undefined);
       else if (event.kind === 'boss' || event.kind === 'final') {
         if (event.kind === 'final') this.clearCommon();
         const boss = this.spawn(event.enemyId, px, py, time);
-        if (boss) onEvent(enemyById(event.enemyId).name, boss);
+        if (boss) onEvent(event.enemyId, boss);
       } else {
         for (let i = 0; i < (event.count ?? 1); i++) this.spawn(event.enemyId, px, py, time);
       }

@@ -117,9 +117,15 @@ it('aumenta em um a perfuração de Psybeam por nível e dá 99 na evolução', 
     expect(weapons.projectiles.items[0]!.pierce).toBe(level - 1);
     expect(weapons.projectiles.items[0]!.damage).toBeCloseTo(9 * (1 + (level - 1) * .2));
   }
+  const regular = weapons.projectiles.items[0]!;
+  const regularLength = regular.radius + regular.beamEnd;
+  const regularHalfWidth = regular.beamHalfWidth;
   weapons.evolve(weapons.slots[0]!);
   weapons.slots[0]!.cooldown = 0;
   weapons.projectiles.clear();
   weapons.update(player, [target], step);
-  expect(weapons.projectiles.items[0]!.pierce).toBe(99);
+  const evolved = weapons.projectiles.items[0]!;
+  expect(evolved.pierce).toBe(99);
+  expect(evolved.radius + evolved.beamEnd).toBeGreaterThan(regularLength);
+  expect(evolved.beamHalfWidth).toBeGreaterThan(regularHalfWidth);
 });

@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PokeApiService } from '../src/api/PokeApiService';
 import { Game } from '../src/core/Game';
-import { PASSIVES } from '../src/data/passives';
+import { MAX_PASSIVE_LEVEL, PASSIVES } from '../src/data/passives';
 import { MAX_MOVE_LEVEL, WEAPONS } from '../src/data/weapons';
 import { BASE_ITEM_SLOTS, BASE_WEAPON_SLOTS } from '../src/types';
 import { dailyMissions } from '../src/data/dailyMissions';
 import { STARTERS } from '../src/data/starters';
+import { rollTier } from '../src/data/rarities';
 import type { WorldObject } from '../src/systems/WorldObjects';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -186,11 +187,13 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     const fireChoice = markup.split('data-choice="0"')[1]?.split('</button>')[0];
     expect(fireChoice).toContain('<img src="type-fire" alt="">');
     expect(fireChoice).toContain('<span class="move-type">Fogo</span>');
-    expect(fireChoice).toContain('Incomum · +7% de dano base');
+    expect(fireChoice).toContain('class="upgrade-tier">Incomum</b>');
+    expect(fireChoice).toContain('10,7 de dano base');
     const itemChoice = markup.split('data-choice="1"')[1]?.split('</button>')[0];
     expect(itemChoice).toContain('<img src="item-charcoal" alt="">');
     expect(itemChoice).toContain('data-tier="legendary" class="card"');
-    expect(itemChoice).toContain('Lendário · +25% de potência');
+    expect(itemChoice).toContain('class="upgrade-tier">Lendário</b>');
+    expect(itemChoice).toContain('+10% de dano do tipo');
   } finally {
     random.mockRestore();
   }
@@ -213,7 +216,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   for (const move of WEAPONS.slice(0, BASE_WEAPON_SLOTS)) game['weapons'].add(move.id);
   for (const slot of game['weapons'].slots) slot.level = MAX_MOVE_LEVEL;
   game['passives'] = [PASSIVES.find(item => item.id === 'magnet')!, ...PASSIVES.slice(0, BASE_ITEM_SLOTS - 1)]
-    .map(item => ({ id: item.id, level: item.maxLevel }));
+    .map(item => ({ id: item.id, level: MAX_PASSIVE_LEVEL }));
   const choices = game['makeChoices']();
   expect(choices.map(choice => choice.id)).toEqual(['berry', 'magnet']);
   const magnetChoice = choices[1]!;
@@ -277,6 +280,8 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game['spawnCaptureEncounter']();
   const target = game['waves'].enemies.items.find(enemy => enemy.active && enemy.captureTarget)!;
   expect(target.definitionId).toBe(16);
+  expect(game['noticeSprite']).toBe('pokemon-16');
+  expect(game['noticeLabel']).toBe('Alvo de captura');
   expect(game.save.data.unlockedStarters).not.toContain('pidgey');
   game['killEnemy'](target);
   const ball = game['capturePickups'].items.find(item => item.active)!;
@@ -357,8 +362,11 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game.start();
   game['weapons'].slots.length = 0;
   game['weapons'].add('bulldoze');
-  expect(game['availableUpgrades']().find(choice => choice.id === 'bulldoze')?.description)
-    .toContain('+20% de dano base · +5% de área base');
+  const tier = rollTier(.7);
+  const bulldoze = game['availableUpgrades']().find(choice => choice.id === 'bulldoze')!;
+  expect(game['choiceMarkup']({ ...bulldoze, tier }, 0)).toContain('+27% de dano base · +5% de área base');
+  const luckyEgg = game['availableUpgrades']().find(choice => choice.id === 'lucky-egg')!;
+  expect(game['choiceMarkup']({ ...luckyEgg, tier }, 0)).toContain('+8,56% de XP');
   expect(game['availableUpgrades']().some(choice => choice.id === 'razor-claw')).toBe(true);
   const fangChoice = game['availableUpgrades']().find(choice => choice.id === 'razor-fang')!;
   expect(fangChoice.name).toBe('Presa Afiada');
@@ -402,4 +410,57 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game['updatePlaying'](0);
   expect(game['pickups'].items.find(item => item.active && item.kind === 'xp')?.magnetized).toBe(true);
   expect(game['banner']).toBe(0);
+
+  for (const level of [1, 2]) {
+    game.start();
+    game['weapons'].slots.length = 0;
+    for (let i = 0; i < level; i++) game['weapons'].add('psybeam');
+    const enemies = [220, 140, 80].map(x => {
+      const enemy = game['waves'].spawn(19, 0, 0, 0)!;
+      enemy.x = x;
+      enemy.y = 0;
+      return enemy;
+    }).reverse();
+    const before = enemies.map(enemy => enemy.hp);
+    game['weapons'].update(game.player, game['waves'].enemies.items, 1 / 60);
+    const beam = game['weapons'].projectiles.items.find(shot => shot.active)!;
+    game['combat'](1 / 60);
+    expect(enemies.map((enemy, i) => enemy.hp < before[i]!)).toEqual([true, level === 2, false]);
+    expect(beam.x + beam.beamEnd).toBe(enemies[level - 1]!.x);
+    expect(beam.active).toBe(true);
+  }
+
+  game.start();
+  game['captureEncounter'] = undefined;
+  game['time'] = 297;
+  game['updatePlaying'](0);
+  expect(game['noticeLabel']).toBe('Próximo chefe');
+  expect(game['noticeSprite']).toBe('pokemon-95');
+  game['time'] = 300;
+  game['updatePlaying'](0);
+  expect(game['noticeLabel']).toBe('Chefe');
+
+  game.start();
+  for (let i = 0; i < 9; i++) game['addPassive']('twisted-spoon');
+  const spoon = game['availableUpgrades']().find(choice => choice.id === 'twisted-spoon')!;
+  expect(game['choiceMarkup'](spoon, 0)).toContain('9 → 10');
+  game['openLevelUp']();
+  game['selectChoice'](spoon, false);
+  expect(game['passives']).toContainEqual({ id: 'twisted-spoon', level: 10 });
+  expect(game['availableUpgrades']().some(choice => choice.id === 'twisted-spoon')).toBe(false);
+  game['addPassive']('twisted-spoon');
+  expect(game.player.stats.amountBonus).toBe(10);
+  game['updateBuildHud']();
+  expect(controls.get('slots')!.innerHTML).toContain('alt="Colher Torta"><b>10</b>');
+
+  const projectileTarget = game['waves'].spawn(19, 0, 0, 0)!;
+  projectileTarget.x = 100;
+  projectileTarget.y = 0;
+  game['weapons'].slots.length = 0;
+  game['weapons'].add('embers');
+  game['weapons'].update(game.player, game['waves'].enemies.items, 1 / 60);
+  expect(game['weapons'].projectiles.activeCount).toBe(11);
+
+  for (let i = 0; i < 10; i++) game['addPassive']('quick-claw', .25);
+  expect(game.player.stats.cooldownMult).toBeCloseTo(.25);
 });

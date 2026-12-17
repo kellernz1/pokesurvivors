@@ -9,6 +9,7 @@ export interface WeaponSlot { id: string; level: number; evolved: boolean; coold
 const COLORS: Record<string, string> = { normal: '#f5f5dc', fire: '#fb572f', water: '#39a9ff', electric: '#fde047', grass: '#67c94b', ice: '#8ee7f5', flying: '#b6a4ef', rock: '#b69e54', ghost: '#8b62a8', psychic: '#f5578e', ground: '#d6b45d' };
 const FULL_TURN = Math.PI * 2;
 const THUNDER_SHOCK_RANGE = 245;
+const MAX_PROJECTILES_PER_CAST = 17;
 export const ICE_SHARD_ORBIT_SECONDS = 2.2;
 
 export function psybeamPierce(level: number, evolved: boolean): number {
@@ -90,9 +91,9 @@ export class WeaponSystem {
     if (!targetedStrike) player.attackPulse = .13;
     const angle = target ? Math.atan2(target.y - player.y, target.x - player.x) : player.facing > 0 ? Math.PI : 0;
     const { stats } = player;
-    const extraShots = Math.min(3, stats.amountBonus);
+    const extraShots = stats.amountBonus;
     const extraChance = extraShots % 1;
-    const amount = Math.min(8, 1 + Math.floor((slot.level - 1) / 2) + Math.floor(extraShots) +
+    const amount = Math.min(MAX_PROJECTILES_PER_CAST, 1 + Math.floor((slot.level - 1) / 2) + Math.floor(extraShots) +
       (extraChance > 0 && Math.random() < extraChance ? 1 : 0));
     const evolvedDamage = slot.evolved ? 2.5 : 1;
     const blaze = player.hasBlaze && player.hp < stats.maxHp * .5 ? 1.15 : 1;
@@ -146,11 +147,15 @@ export class WeaponSystem {
         return 0;
       }
       case 'beam': {
-        const length = 260 * area;
+        const length = (slot.evolved ? 312 : 260) * area;
         const half = length / 2;
         const shot = this.spawn(player.x + Math.cos(angle) * half, player.y + Math.sin(angle) * half,
           0, 0, damage, def, color, half, .22 * stats.durationMult, psybeamPierce(slot.level, slot.evolved));
-        if (shot) shot.angle = angle;
+        if (shot) {
+          shot.angle = angle;
+          shot.beamEnd = half;
+          shot.beamHalfWidth = slot.evolved ? 16 : 9;
+        }
         return 0;
       }
       case 'pulse':

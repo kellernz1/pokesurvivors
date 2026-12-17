@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.22**
+**Version 0.0.24**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout that starts with three move slots and four held item slots. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
@@ -63,7 +63,7 @@ Watch the ground for boss attack warnings. Onix marks three rockfall zones, Snor
 
 Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run. Razor Claw adds 5 percentage points of critical hit chance per level before rarity bonuses. Razor Fang adds 15 percentage points to the critical damage multiplier per level before rarity bonuses.
 
-When you run out of upgrades, choose a Berry to restore HP or a Magnet to collect the Exp. Candy and Pokédollars on the ground.
+Held items can be upgraded to level 10 during a run. When you run out of upgrades, choose a Berry to restore HP or a Magnet to collect the Exp. Candy and Pokédollars on the ground.
 
 ## Sprites, network, and offline mode
 
