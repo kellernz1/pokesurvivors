@@ -9,6 +9,8 @@ import { version } from '../../package.json';
 import { REGIONS } from '../data/regions';
 import { rollTier, type UpgradeTier } from '../data/rarities';
 import { EnemyProjectileSystem } from '../systems/EnemyProjectileSystem';
+import { BossAttackSystem } from '../systems/BossAttackSystem';
+import { drawBossAttack } from '../graphics/BossAttackRenderer';
 
 interface PassiveSlot {id:string;level:number}
 interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve';tier?:UpgradeTier}
@@ -37,6 +39,7 @@ export class Game {
   private passives:PassiveSlot[]=[];private time=0;private visualTime=0;private pendingLevels=0;private selectedStarter:StarterDefinition=STARTERS[0]!;private currentStage=0;private boss?:Enemy;private banner=0;private bannerText='';private reviveUsed=false;private invincible=false;private debugVisible=false;
   private crowdPhase = 0;
   private readonly enemyShots = new EnemyProjectileSystem();
+  private readonly bossAttacks = new BossAttackSystem();
   private lastFps = 0;
   private frameCount = 0;
   private fpsStart = 0;
@@ -54,6 +57,7 @@ export class Game {
   }
   showMenu(): void {
     this.camera.clearShake();
+    this.bossAttacks.clear();
     this.banner = 0;
     this.state = 'MENU';
     const shortcuts = [
@@ -172,6 +176,7 @@ export class Game {
     this.weapons.slots.length = 0;
     this.weapons.projectiles.clear();
     this.enemyShots.projectiles.clear();
+    this.bossAttacks.clear();
     this.weapons.add(starter.weaponId);
     this.passives = [];
     this.waves.reset();
@@ -233,10 +238,13 @@ export class Game {
     this.weapons.update(this.player, this.waves.enemies.items, dt);
     this.combat(dt);
     if (this.state !== 'PLAYING') return;
-    this.enemyShots.update(this.waves.enemies.items, this.player, dt, attack => {
+    const hitPlayer = (attack: number): boolean => {
       if (this.player.invulnerability <= 0 && !this.invincible) this.hurtPlayer(attack);
       return this.state === 'PLAYING';
-    });
+    };
+    this.enemyShots.update(this.waves.enemies.items, this.player, dt, hitPlayer);
+    if (this.state !== 'PLAYING') return;
+    this.bossAttacks.update(this.waves.enemies.items, this.player, dt, hitPlayer);
     if (this.state !== 'PLAYING') return;
     this.updatePickups(dt);
     this.particles.update(dt);
@@ -351,7 +359,7 @@ export class Game {
     if (player.hp <= 0) this.handleDeath();
     return damage;
   }
-  private killEnemy(enemy:Enemy):void{enemy.active=false;this.player.kills++;const def=enemyById(enemy.definitionId);this.particles.burst(enemy.x,enemy.y,enemy.shiny?'#fde047':'#fff',8);this.spawnPickup(enemy.x,enemy.y,'xp',def.xp);if(this.player.level<MAX_RUN_LEVEL&&Math.random()<RARE_CANDY_DROP_CHANCE)this.spawnPickup(enemy.x-12,enemy.y,'rare-candy',1);if(Math.random()<GOLD_DROP_CHANCE)this.spawnPickup(enemy.x+8,enemy.y,'gold',1);if(enemy.shiny||enemy.boss)this.spawnPickup(enemy.x,enemy.y-8,'chest',enemy.boss?3:1);if(Math.random()<MAGNET_DROP_CHANCE)this.spawnPickup(enemy.x+13,enemy.y-10,'magnet',1);if(Math.random()<.006)this.spawnPickup(enemy.x,enemy.y,'berry',20);const dex=this.save.data.pokedex[String(def.id)]??{seen:true,kills:0,bestTime:0};dex.seen=true;dex.kills++;dex.bestTime=Math.max(dex.bestTime,this.time);this.save.data.pokedex[String(def.id)]=dex;if(enemy===this.boss){this.boss=undefined;if(enemy.definitionId===150)this.finish(true);}}
+  private killEnemy(enemy:Enemy):void{enemy.active=false;if(enemy.boss)this.bossAttacks.cancel(enemy);this.player.kills++;const def=enemyById(enemy.definitionId);this.particles.burst(enemy.x,enemy.y,enemy.shiny?'#fde047':'#fff',8);this.spawnPickup(enemy.x,enemy.y,'xp',def.xp);if(this.player.level<MAX_RUN_LEVEL&&Math.random()<RARE_CANDY_DROP_CHANCE)this.spawnPickup(enemy.x-12,enemy.y,'rare-candy',1);if(Math.random()<GOLD_DROP_CHANCE)this.spawnPickup(enemy.x+8,enemy.y,'gold',1);if(enemy.shiny||enemy.boss)this.spawnPickup(enemy.x,enemy.y-8,'chest',enemy.boss?3:1);if(Math.random()<MAGNET_DROP_CHANCE)this.spawnPickup(enemy.x+13,enemy.y-10,'magnet',1);if(Math.random()<.006)this.spawnPickup(enemy.x,enemy.y,'berry',20);const dex=this.save.data.pokedex[String(def.id)]??{seen:true,kills:0,bestTime:0};dex.seen=true;dex.kills++;dex.bestTime=Math.max(dex.bestTime,this.time);this.save.data.pokedex[String(def.id)]=dex;if(enemy===this.boss){this.boss=undefined;if(enemy.definitionId===150)this.finish(true);}}
   private spawnPickup(x: number, y: number, kind: PickupKind, value: number): void {
     let pickup = this.pickups.acquire();
     if (!pickup && kind === 'magnet') {
@@ -480,10 +488,10 @@ export class Game {
     const title = evolved ? this.t("EVOLUÇÃO") : weapon ? this.t("GOLPE") : this.t("ITEM");
     const progress = evolved ? this.t("GOLPE EVOLUÍDO") : level ? `${this.t("NÍVEL")} ${level} → ${level + 1}` : this.t("NOVO");
     const tier = choice.tier;
-    return `<button data-choice="${index}" class="card" style="--card-accent:${visual.color}">
+    return `<button data-choice="${index}"${tier ? ` data-tier="${tier.id}"` : ''} class="card" style="--card-accent:${visual.color}">
       <span class="card-top"><kbd class="card-key">${index + 1}</kbd></span>
       <span class="card-art"><img src="${this.api.uiSprite(spriteKey)}" alt=""></span>
-      <span class="card-copy"><span class="card-rarity">${title}${tier ? ` <b class="upgrade-tier" data-tier="${tier.id}">${this.t(tier.label)} · +${tier.percent}% ${this.t(weapon ? 'de dano base' : 'de potência')}</b>` : ''}</span><strong>${choice.name}</strong>
+      <span class="card-copy"><span class="card-rarity">${title}${tier ? ` <b class="upgrade-tier">${this.t(tier.label)} · +${tier.percent}% ${this.t(weapon ? 'de dano base' : 'de potência')}</b>` : ''}</span><strong>${choice.name}</strong>
         <span class="card-detail"><small>${choice.description}</small>
           ${weapon || passive?.stat === 'typeDamage' ? `<span class="move-type">${this.t(MOVE_TYPE_LABELS[type] ?? type)}</span>` : ''}
         </span>
@@ -571,6 +579,7 @@ export class Game {
   private finish(victory: boolean): void {
     if (this.state !== 'PLAYING') return;
     this.state = victory ? 'VICTORY' : 'GAME_OVER';
+    this.bossAttacks.clear();
     this.banner = 0;
     const reducedShake = this.save.data.options.reducedShake;
     this.camera.clearShake();
@@ -634,6 +643,7 @@ export class Game {
     this.camera.begin(ctx,this.canvas.width,this.canvas.height);
     this.world.draw(ctx,this.camera.x,this.camera.y);
     this.world.drawAtmosphere(ctx,this.camera.x,this.camera.y,this.visualTime);
+    for (const attack of this.bossAttacks.attacks) drawBossAttack(ctx, attack);
     for(const p of this.pickups.items){
       if(!p.active||!this.camera.visible(p.x,p.y))continue;
       const key=p.kind==='xp'?'exp-candy':p.kind==='rare-candy'?'rare-candy':p.kind==='berry'?'oran-berry':p.kind==='gold'?'big-nugget':p.kind==='chest'?'poke-ball':'magnet';

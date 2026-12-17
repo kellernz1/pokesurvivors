@@ -145,7 +145,8 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     expect(fireChoice).toContain('Incomum · +7% de dano base');
     const itemChoice = markup.split('data-choice="1"')[1]?.split('</button>')[0];
     expect(itemChoice).toContain('<img src="item-charcoal" alt="">');
-    expect(itemChoice).toContain('data-tier="legendary">Lendário · +25% de potência');
+    expect(itemChoice).toContain('data-tier="legendary" class="card"');
+    expect(itemChoice).toContain('Lendário · +25% de potência');
   } finally {
     random.mockRestore();
   }
