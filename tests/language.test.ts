@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PokeApiService } from '../src/api/PokeApiService';
 import { Game } from '../src/core/Game';
+import { PASSIVES } from '../src/data/passives';
+import { MAX_MOVE_LEVEL, WEAPONS } from '../src/data/weapons';
+import { MAX_ITEM_SLOTS, MAX_WEAPON_SLOTS } from '../src/types';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -9,17 +12,18 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   let saved: string | null = null;
   vi.stubGlobal('document', { documentElement });
   vi.stubGlobal('addEventListener', () => undefined);
-  vi.stubGlobal('devicePixelRatio', 1);
+  vi.stubGlobal('devicePixelRatio', 2);
   vi.stubGlobal('innerWidth', 960);
   vi.stubGlobal('innerHeight', 540);
   vi.stubGlobal('localStorage', {
     getItem: () => saved,
     setItem: (_key: string, value: string) => { saved = value; },
   });
-  const canvas = { style: {}, getContext: () => null, addEventListener: () => undefined, setAttribute: vi.fn() };
+  const canvas = { width: 0, height: 0, style: { width: '', height: '' }, getContext: () => null, addEventListener: () => undefined, setAttribute: vi.fn() };
   class Control extends EventTarget {
     constructor(private readonly id: string) { super(); }
     value = '';
+    checked = false;
     innerHTML = '';
     style = {};
     focus(): void { /* Focus does not require a browser in this test. */ }
@@ -63,6 +67,13 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   controls.get('options')!.dispatchEvent(new Event('click'));
   expect(markup).toContain('Language for menus and gameplay');
   expect(markup.match(/class="pixel-menu-icon"/g)).toHaveLength(4);
+  expect(markup).toContain('id="video-settings-title">Video</h3>');
+  expect([canvas.width, canvas.height]).toEqual([1920, 1080]);
+  const initialResolution = controls.get('render-resolution')!;
+  initialResolution.value = 'low';
+  initialResolution.dispatchEvent(new Event('change'));
+  expect([canvas.width, canvas.height]).toEqual([720, 405]);
+  expect([canvas.style.width, canvas.style.height]).toEqual(['960px', '540px']);
   switchLanguage('pt-BR');
   expect(documentElement.lang).toBe('pt-BR');
   expect(markup).toContain('Idioma dos menus e da partida');
@@ -85,6 +96,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(markup).toContain('Language for menus and gameplay');
 
   const game = createGame();
+  expect(game.save.data.options.renderResolution).toBe('low');
   game.save.data.stats.kills = 68;
   game.showMenu();
   controls.get('dex')!.dispatchEvent(new Event('click'));
@@ -116,6 +128,15 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(game.state).toBe('PAUSED');
   expect(markup).toContain('id="pause-options"');
   expect(markup).not.toContain('id="pause"');
+  const pauseResolution = controls.get('render-resolution')!;
+  pauseResolution.value = 'standard';
+  pauseResolution.dispatchEvent(new Event('change'));
+  expect([canvas.width, canvas.height]).toEqual([960, 540]);
+  const shadows = controls.get('effect-shadows')!;
+  shadows.checked = false;
+  shadows.dispatchEvent(new Event('change'));
+  expect(game.save.data.options.effectShadows).toBe(false);
+  expect(createGame().save.data.options.effectShadows).toBe(false);
   switchLanguage('pt-BR');
   expect(markup).toContain('id="pause-options"');
   controls.get('back')!.dispatchEvent(new Event('click'));
@@ -164,4 +185,19 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(game.state).toBe('PLAYING');
   for (let i = 0; i < 50 && game.state === 'PLAYING'; i++) game['updatePlaying'](1 / 60);
   expect(game.state).toBe('LEVEL_UP');
+
+  game['weapons'].slots.length = 0;
+  for (const move of WEAPONS.slice(0, MAX_WEAPON_SLOTS)) game['weapons'].add(move.id);
+  for (const slot of game['weapons'].slots) slot.level = MAX_MOVE_LEVEL;
+  game['passives'] = [PASSIVES.find(item => item.id === 'magnet')!, ...PASSIVES.slice(0, MAX_ITEM_SLOTS - 1)]
+    .map(item => ({ id: item.id, level: item.maxLevel }));
+  const choices = game['makeChoices']();
+  expect(choices.map(choice => choice.id)).toEqual(['berry', 'magnet']);
+  const magnetChoice = choices[1]!;
+  expect(game['choiceMarkup'](magnetChoice, 1)).toContain('src="item-magnet"');
+  expect(game['choiceMarkup'](magnetChoice, 1)).toContain('>USAR<');
+  game['spawnPickup'](1600, 0, 'xp', 5);
+  game['selectChoice'](magnetChoice, false);
+  expect(game['pickups'].items.find(item => item.active && item.kind === 'xp')?.magnetized).toBe(true);
+  expect(game.state).toBe('PLAYING');
 });

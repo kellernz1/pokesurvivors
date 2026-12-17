@@ -1,7 +1,7 @@
 import type { Projectile } from '../entities/Projectile';
 
 export class SkillRenderer {
-  draw(ctx: CanvasRenderingContext2D, shot: Projectile, time: number): void {
+  draw(ctx: CanvasRenderingContext2D, shot: Projectile, time: number, effectShadows = true): void {
     const speed = Math.hypot(shot.vx, shot.vy);
     const angle = speed > 1 ? Math.atan2(shot.vy, shot.vx) : shot.spin;
     const progress = 1 - shot.life / shot.maxLife;
@@ -11,7 +11,7 @@ export class SkillRenderer {
     ctx.translate(shot.x, shot.y);
     ctx.rotate(angle);
     ctx.shadowColor = shot.color;
-    ctx.shadowBlur = Math.min(24, 7 + shot.radius * .45);
+    ctx.shadowBlur = effectShadows ? Math.min(24, 7 + shot.radius * .45) : 0;
     if (shot.kind === 'beam') this.drawBeam(ctx, shot, progress);
     else if (shot.kind === 'melee' || shot.kind === 'whip') this.drawSlash(ctx, shot, progress);
     else if (speed < 1 && shot.radius > 20) this.drawArea(ctx, shot, progress, time);

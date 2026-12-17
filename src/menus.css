@@ -31,6 +31,12 @@
 .panel h2 { font-size: clamp(26px, 5vw, 42px); }
 .panel :where(button, select) { font-family: inherit; }
 .panel button:focus-visible { outline: 3px solid #ac353e; outline-offset: 2px; }
+.panel [data-gamepad-focus]:focus,
+.panel input[data-gamepad-focus]:focus + i {
+  outline: 3px solid var(--tier-ink, #ac353e);
+  outline-offset: 2px;
+}
+.panel .card[data-gamepad-focus]:focus { outline-offset: -3px; }
 .panel :is(.back-button, .actions button) {
   border: 2px solid var(--frame);
   border-radius: 5px;
@@ -352,6 +358,9 @@
   box-shadow: inset 4px 0 0 #ba4346;
 }
 .settings-list label > span { min-width: 0; grid-template-columns: 42px 1fr; align-items: center; column-gap: 8px; }
+.video-settings { margin-top: 16px; text-align: left; }
+.video-settings h3 { margin: 0 0 6px; color: var(--navy); font: 800 17px/1.2 "Trebuchet MS", sans-serif; }
+.video-settings .settings-list label > span { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
 .pixel-menu-icon {
   grid-row: span 2;
   display: grid;
@@ -847,7 +856,7 @@
   box-shadow: inset 0 0 0 1px #fffdf1;
 }
 .choice-modal .card[data-tier="common"] { --tier-bg: #f3f0e7; --tier-border: #a1a7aa; --tier-ink: #4b5761; }
-.choice-modal .card[data-tier="uncommon"] { --tier-bg: #e5f0db; --tier-border: #74976d; --tier-ink: #315b3e; }
+.choice-modal .card[data-tier="uncommon"] { --tier-bg: #b9e0a8; --tier-border: #518b4f; --tier-ink: #204c2c; }
 .choice-modal .card[data-tier="rare"] { --tier-bg: #deecfa; --tier-border: #6899c3; --tier-ink: #264d72; }
 .choice-modal .card[data-tier="epic"] { --tier-bg: #f0e2f5; --tier-border: #a886b7; --tier-ink: #644178; }
 .choice-modal .card[data-tier="legendary"] { --tier-bg: #ffedae; --tier-border: #c09a44; --tier-ink: #70440c; }

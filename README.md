@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.4**
+**Version 0.0.7**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout with up to six moves and six held items. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
@@ -32,14 +32,16 @@ Subsequent pushes to `main` run the tests, build the game, and publish `dist/` a
 
 - **Keyboard** — Use WASD or the arrow keys to move, `Esc` or `P` to pause, and `M` to mute.
 - **Touch** — Touch and drag on the left half of the screen to use the floating joystick. Tap buttons and cards to confirm.
-- **Gamepad** — Use the left stick to move, A to confirm, and Start to pause.
+- **Gamepad** — Use the left stick or D-pad to move and navigate menus. Press A or Cross to confirm, B or Circle to go back, Start or Options to pause, and X or Square to mute. In a focused dropdown, press left or right to change the selected option. Press any button with the game tab focused to let the browser detect your controller.
 - **Reward cards** — Click or tap the reward you want. The numbers shown identify the three choices.
+
+Under **Options → Video**, choose Auto, Standard, or Low render resolution. You can also turn off soft shadows on attacks, particles, and damage numbers. The settings are available from the pause menu and are saved in your browser.
 
 ## How to play
 
 Oddish, Magnemite, Gastly, and Koffing fire slow projectiles you can dodge. Enemies occasionally drop a Magnet that pulls all uncollected Exp. Candy and Pokédollars toward you.
 
-Bulbasaur, Charmander, and Squirtle are available from the start. Survive for ten minutes to unlock Pikachu. Exp. Candy grants XP. Each defeated enemy has a 0.4% chance to drop a Rare Candy, which grants one full level and preserves your accumulated XP until you reach the run's level cap. Berries restore HP, and you can spend Pokédollars on permanent upgrades at the Poké Mart. The Pokédex tracks encounters and defeats.
+Bulbasaur, Charmander, and Squirtle are available from the start. Survive for ten minutes to unlock Pikachu. Exp. Candy grants XP, and the player can keep leveling up throughout the run. Each defeated enemy has a 0.4% chance to drop a Rare Candy, which grants one full level and preserves your accumulated XP. Berries restore HP, and you can spend Pokédollars on permanent upgrades at the Poké Mart. The Pokédex tracks encounters and defeats.
 
 Moves can reach level 8. When a move reaches its maximum level and you have its matching held item in your loadout, the next Poké Ball can evolve it. There are 13 moves, 13 evolved moves, and 15 held items. Your Pokémon also evolves at levels 16 and 32, or at level 24 for Pikachu.
 
@@ -48,6 +50,8 @@ Onix appears at 5:00, Snorlax at 10:00, Gyarados at 15:00, and Mewtwo at 20:00. 
 Watch the ground for boss attack warnings. Onix marks three rockfall zones, Snorlax sends out a spreading shockwave, and Gyarados aims a jet of water. Mewtwo cycles between intersecting psychic beams, delayed Future Sight strikes, and a Shadow Ball projectile.
 
 Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run.
+
+When you run out of upgrades, choose a Berry to restore HP or a Magnet to collect the Exp. Candy and Pokédollars on the ground.
 
 ## Sprites, network, and offline mode
 

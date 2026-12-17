@@ -7,6 +7,14 @@ export function normalizeLanguage(value: unknown): Language {
 }
 
 const ENGLISH: Readonly<Record<string, string>> = {
+  "Vídeo": "Video",
+  "Resolução interna": "Render resolution",
+  "Reduz o número de pixels desenhados no campo de batalha.": "Reduces the number of pixels drawn on the battlefield.",
+  "Automática (até 2×)": "Auto (up to 2×)",
+  "Padrão (1×)": "Standard (1×)",
+  "Baixa (0,75×)": "Low (0.75×)",
+  "Sombras suaves dos efeitos": "Soft effect shadows",
+  "Desative para melhorar o FPS em combates cheios.": "Turn off to improve FPS in crowded battles.",
   "Incenso da Sorte": "Luck Incense",
   "+6 pontos de Sorte para raridade e críticos": "+6 Luck for reward rarity and critical hits",
   "Versão": "Version",
@@ -97,6 +105,8 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "Nível máximo": "Max level",
   "Novo golpe": "New move",
   "Recupera HP": "Restores HP",
+  "Atrai todo o XP e dinheiro no chão": "Pulls in all XP and money on the ground",
+  "USAR": "USE",
   "RECOMPENSA RARA": "RARE REWARD",
   "NOVA SINERGIA": "NEW SYNERGY",
   "TECLAS": "KEYS",

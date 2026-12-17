@@ -1,7 +1,10 @@
+import { GamepadInput, type GamepadAction } from './GamepadInput';
+
 export class Input {
   x = 0; y = 0; pausePressed = false; mutePressed = false; confirmPressed = false;
   private readonly keys = new Set<string>(); private touchId: number | null = null; private touchX = 0; private touchY = 0; private originX = 0; private originY = 0;
   private pointerEnabled = false;
+  private readonly gamepad = new GamepadInput();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     addEventListener('keydown', event => { this.keys.add(event.code); if (event.code === 'Escape' || event.code === 'KeyP') this.pausePressed = true; if (event.code === 'KeyM') this.mutePressed = true; if ((event.code === 'Enter' || event.code === 'Space') && !(event.target instanceof HTMLButtonElement)) this.confirmPressed = true; });
@@ -27,13 +30,16 @@ export class Input {
     this.touchId = null;
     if (this.canvas.hasPointerCapture(pointerId)) this.canvas.releasePointerCapture(pointerId);
   }
-  update(): void {
+  update(dt = 1 / 60): GamepadAction | undefined {
     this.x = Number(this.keys.has('KeyD') || this.keys.has('ArrowRight')) - Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft'));
     this.y = Number(this.keys.has('KeyS') || this.keys.has('ArrowDown')) - Number(this.keys.has('KeyW') || this.keys.has('ArrowUp'));
     if (this.touchId !== null) { this.x += Math.max(-1, Math.min(1, (this.touchX - this.originX) / 45)); this.y += Math.max(-1, Math.min(1, (this.touchY - this.originY) / 45)); }
-    const pad = navigator.getGamepads?.()[0]; if (pad) { this.x += Math.abs(pad.axes[0] ?? 0) > 0.18 ? pad.axes[0] ?? 0 : 0; this.y += Math.abs(pad.axes[1] ?? 0) > 0.18 ? pad.axes[1] ?? 0 : 0; if (pad.buttons[9]?.pressed) this.pausePressed = true; if (pad.buttons[0]?.pressed) this.confirmPressed = true; }
+    const action = this.gamepad.update(dt);
+    this.x += this.gamepad.x;
+    this.y += this.gamepad.y;
     const length = Math.hypot(this.x, this.y); if (length > 1) { this.x /= length; this.y /= length; }
+    return action;
   }
   consume(): void { this.pausePressed = false; this.mutePressed = false; this.confirmPressed = false; }
-  draw(ctx: CanvasRenderingContext2D): void { if (!this.pointerEnabled || this.touchId === null) return; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.45; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.originX, this.originY, 42, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(this.touchX, this.touchY, 18, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore(); }
+  draw(ctx: CanvasRenderingContext2D): void { if (!this.pointerEnabled || this.touchId === null) return; ctx.save(); ctx.setTransform(this.canvas.width / innerWidth, 0, 0, this.canvas.height / innerHeight, 0, 0); ctx.globalAlpha = 0.45; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.originX, this.originY, 42, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(this.touchX, this.touchY, 18, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore(); }
 }

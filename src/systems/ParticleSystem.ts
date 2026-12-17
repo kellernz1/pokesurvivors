@@ -9,14 +9,14 @@ export class ParticleSystem { readonly pool=new Pool<Particle>(600,()=>({active:
   burst(x:number,y:number,color:string,count:number):void{for(let i=0;i<count;i++){const p=this.pool.acquire();if(!p)return;const angle=Math.random()*Math.PI*2;const speed=30+Math.random()*80;p.ring=false;p.x=x;p.y=y;p.vx=Math.cos(angle)*speed;p.vy=Math.sin(angle)*speed;p.life=.3+Math.random()*.45;p.color=color;p.size=2+Math.random()*3;p.text='';}}
   number(x:number,y:number,value:number,color:string,critical:boolean):void{const p=this.pool.acquire();if(!p)return;p.ring=false;p.x=x;p.y=y;p.vx=(Math.random()-.5)*15;p.vy=-32;p.life=.7;p.color=color;p.size=critical?16:12;p.text=`${Math.round(value)}${critical?'!':''}`;}
   update(dt:number):void{const items=this.pool.items;for(let i=0;i<items.length;i++){const p=items[i]!;if(!p.active)continue;p.life-=dt;if(p.life<=0){p.active=false;continue;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt;}}
-  draw(ctx: CanvasRenderingContext2D, minX: number, minY: number, maxX: number, maxY: number): void {
+  draw(ctx: CanvasRenderingContext2D, minX: number, minY: number, maxX: number, maxY: number, effectShadows = true): void {
     ctx.save();
     for (const p of this.pool.items) {
       if (!p.active || p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
       ctx.globalAlpha = Math.min(1, p.life * 3);
       ctx.fillStyle = p.color;
       ctx.shadowColor = p.color;
-      ctx.shadowBlur = p.text ? 8 : 5;
+      ctx.shadowBlur = effectShadows ? (p.text ? 8 : 5) : 0;
       if (p.ring) {
         const progress = 1 - p.life / .18;
         ctx.globalAlpha = (1 - progress) * .85;
