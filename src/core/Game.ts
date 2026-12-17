@@ -15,11 +15,12 @@ import { EnemyProjectileSystem } from '../systems/EnemyProjectileSystem';
 import { BossAttackSystem } from '../systems/BossAttackSystem';
 import { drawBossAttack } from '../graphics/BossAttackRenderer';
 import { drawEvolutionEnergy, EVOLUTION_REVEAL, EVOLUTION_SECONDS } from '../graphics/EvolutionRenderer';
-import { WorldObjects, rollCrateLoot, ORAN_TREE_HEAL, type WorldObject } from '../systems/WorldObjects';
+import { WorldObjects, rollCrateLoot, ORAN_TREE_HEAL, type CrateLoot, type WorldObject } from '../systems/WorldObjects';
 import { drawWorldObject } from '../graphics/WorldObjectRenderer';
 
 interface PassiveSlot {id:string;level:number}
 interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve'|'consumable';tier?:UpgradeTier}
+type WorldRewardIcon = { x: number; y: number; remaining: number } & (CrateLoot | { kind: 'berry' });
 const GOLD_DROP_CHANCE = .09;
 const MAGNET_DROP_CHANCE = .004;
 const WORLD_REWARD_ICON_SECONDS = .85;
@@ -65,7 +66,7 @@ export class Game {
   private dailySeconds = 0;
   private dailySaveSeconds = 0;
   private readonly worldObjects = new WorldObjects();
-  private worldRewardIcon?: { x: number; y: number; kind: 'gold' | 'magnet' | 'berry'; remaining: number };
+  private worldRewardIcon?: WorldRewardIcon;
   private interactionLabel = '';
   constructor(readonly canvas:HTMLCanvasElement,readonly ui:HTMLElement,readonly api:PokeApiService){this.input=new Input(canvas);this.save=new SaveManager(typeof localStorage==='undefined'?undefined:localStorage);this.applyLanguage();this.audio.muted=this.save.data.options.muted;this.resize();addEventListener('resize',()=>this.resize());addEventListener('pagehide',()=>this.save.flushDaily());addEventListener('keydown',event=>{if(!event.repeat&&/^Digit[1-4]$/.test(event.code)){const index=Number(event.code.slice(-1))-1;this.ui.querySelectorAll<HTMLButtonElement>('[data-choice]')[index]?.click();}});}
 
@@ -549,10 +550,7 @@ export class Game {
   }
 
   private interactWithObject(object: WorldObject): void {
-    if (object.kind === 'oran-tree' && this.player.hp >= this.player.stats.maxHp) {
-      this.showBanner(this.t('HP já está cheio'));
-      return;
-    }
+    if (object.kind === 'oran-tree' && this.player.hp >= this.player.stats.maxHp) return;
     if (!this.worldObjects.use(object)) return;
     if (object.kind === 'oran-tree') {
       const healed = Math.min(ORAN_TREE_HEAL, this.player.stats.maxHp - this.player.hp);
@@ -567,7 +565,7 @@ export class Game {
     this.audio.play('hit');
     const loot = rollCrateLoot();
     if (!loot) return;
-    this.worldRewardIcon = { x: object.x, y: object.y, kind: loot.kind, remaining: WORLD_REWARD_ICON_SECONDS };
+    this.worldRewardIcon = { x: object.x, y: object.y, ...loot, remaining: WORLD_REWARD_ICON_SECONDS };
     if (!this.spawnPickup(object.x, object.y, loot.kind, loot.value, true)) {
       if (loot.kind === 'magnet') this.activateMagnet(false);
       else this.collectGold(loot.value);
@@ -976,17 +974,7 @@ export class Game {
     }
     this.drawPlayer(ctx);
     if (this.state === 'PLAYING' && this.worldRewardIcon && this.camera.visible(this.worldRewardIcon.x, this.worldRewardIcon.y)) {
-      const { x, y, kind, remaining } = this.worldRewardIcon;
-      const icon = this.api.get(`item-${PICKUP_SPRITES[kind]}`);
-      if (icon) {
-        const { crop } = icon;
-        const size = 24;
-        const lift = (1 - remaining / WORLD_REWARD_ICON_SECONDS) * 24;
-        ctx.save();
-        ctx.globalAlpha = Math.min(1, remaining * 4);
-        ctx.drawImage(icon.source, crop.x, crop.y, crop.width, crop.height, x - size / 2, y - size - 22 - lift, size, size);
-        ctx.restore();
-      }
+      this.drawWorldRewardIcon(ctx, this.worldRewardIcon);
     }
     const particleMargin = 96 + 16 / scale + this.camera.shake;
     this.particles.draw(ctx, this.camera.x - halfWidth - particleMargin, this.camera.y - halfHeight - particleMargin,
@@ -1002,6 +990,37 @@ export class Game {
     }
     this.input.draw(ctx);
   }
+  private drawWorldRewardIcon(ctx: CanvasRenderingContext2D, reward: WorldRewardIcon): void {
+    const { x, y, kind, remaining } = reward;
+    const icon = this.api.get(`item-${PICKUP_SPRITES[kind]}`);
+    const label = kind === 'gold' ? `+${reward.value}` : '';
+    const size = kind === 'gold' ? 15 : 24;
+    const lift = (1 - remaining / WORLD_REWARD_ICON_SECONDS) * 24;
+    const centerY = y - 34 - lift;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, remaining * 4);
+    ctx.font = 'bold 16px Trebuchet MS, sans-serif';
+    const iconWidth = icon ? size + (label ? 4 : 0) : 0;
+    const labelWidth = label ? ctx.measureText(label).width : 0;
+    const left = x - (iconWidth + labelWidth) / 2;
+    if (icon) {
+      const { crop } = icon;
+      ctx.drawImage(icon.source, crop.x, crop.y, crop.width, crop.height, left, centerY - size / 2, size, size);
+    }
+    if (label) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#203d30';
+      ctx.fillStyle = '#ffe477';
+      ctx.strokeText(label, left + iconWidth, centerY);
+      ctx.fillText(label, left + iconWidth, centerY);
+    }
+    ctx.restore();
+  }
+
   private drawPickups(ctx: CanvasRenderingContext2D, items: readonly Pickup[]): void {
     for (const p of items) {
       if (!p.active || !this.camera.visible(p.x, p.y)) continue;

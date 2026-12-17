@@ -6,6 +6,7 @@ import { MAX_MOVE_LEVEL, WEAPONS } from '../src/data/weapons';
 import { BASE_ITEM_SLOTS, BASE_WEAPON_SLOTS } from '../src/types';
 import { dailyMissions } from '../src/data/dailyMissions';
 import { STARTERS } from '../src/data/starters';
+import type { WorldObject } from '../src/systems/WorldObjects';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -308,8 +309,12 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(shockTarget.hp).toBeLessThan(beforeShock);
 
   game.start();
-  game.player.x = 110;
-  game.player.y = 105;
+  const startingObjects: WorldObject[] = [];
+  game['worldObjects'].visitVisible(0, 0, 511, 511, object => startingObjects.push(object));
+  const crate = startingObjects.find(object => object.kind === 'crate')!;
+  const tree = startingObjects.find(object => object.kind === 'oran-tree')!;
+  game.player.x = crate.x - 40;
+  game.player.y = crate.y;
   game['updatePlaying'](0);
   expect(controls.get('world-interact')!.textContent).toBe('Quebrar caixa');
   const crateRoll = vi.spyOn(Math, 'random').mockReturnValue(.3);
@@ -321,19 +326,21 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     crateRoll.mockRestore();
   }
   expect(game['pickups'].items.filter(item => item.active && item.kind === 'gold')).toHaveLength(1);
-  expect(game['worldRewardIcon']?.kind).toBe('gold');
+  expect(game['worldRewardIcon']).toMatchObject({ kind: 'gold', value: 3 });
   expect(game['banner']).toBe(0);
   expect(controls.get('world-interact')!.textContent).toBe('');
 
-  game.player.x = 285;
-  game.player.y = 192;
+  game.player.x = tree.x;
+  game.player.y = tree.y;
   game['updatePlaying'](0);
   expect(controls.get('world-interact')!.textContent).toBe('Colher Oran Berry');
   controls.get('world-interact')!.dispatchEvent(new Event('click'));
   game['updatePlaying'](0);
   game.input.consume();
   expect(controls.get('world-interact')!.textContent).toBe('Colher Oran Berry');
-  game['banner'] = 0;
+  expect(game.player.hp).toBe(game.player.stats.maxHp);
+  expect(game['worldRewardIcon']?.kind).toBe('gold');
+  expect(game['banner']).toBe(0);
   game.player.hp = 40;
   controls.get('world-interact')!.dispatchEvent(new Event('click'));
   game['updatePlaying'](0);
@@ -367,9 +374,12 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(edgeHp - edgeEnemy.hp).toBeCloseTo(15);
 
   game.start();
-  game.player.x = 110;
-  game.player.y = 105;
-  game['spawnPickup'](400, 105, 'xp', 1);
+  startingObjects.length = 0;
+  game['worldObjects'].visitVisible(0, 0, 511, 511, object => startingObjects.push(object));
+  const magnetCrate = startingObjects.find(object => object.kind === 'crate')!;
+  game.player.x = magnetCrate.x - 40;
+  game.player.y = magnetCrate.y;
+  game['spawnPickup'](magnetCrate.x + 250, magnetCrate.y, 'xp', 1);
   const magnetRoll = vi.spyOn(Math, 'random').mockReturnValue(.01);
   try {
     game.input.interactPressed = true;
@@ -379,7 +389,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     magnetRoll.mockRestore();
   }
   expect(game['worldRewardIcon']?.kind).toBe('magnet');
-  game.player.x = 150;
+  game.player.x = magnetCrate.x;
   game['updatePlaying'](0);
   expect(game['pickups'].items.find(item => item.active && item.kind === 'xp')?.magnetized).toBe(true);
   expect(game['banner']).toBe(0);

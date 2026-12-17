@@ -11,7 +11,6 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "+5 pontos percentuais de chance de crítico": "+5 percentage points of critical hit chance",
   "Quebrar caixa": "Break crate",
   "Colher Oran Berry": "Pick Oran Berry",
-  "HP já está cheio": "HP is already full",
   "Missões diárias": "Daily Missions",
   "Ganhe Pokédollars": "Earn Pokédollars",
   "As missões renovam à meia-noite, no horário local.": "Missions reset at midnight in your local time.",
