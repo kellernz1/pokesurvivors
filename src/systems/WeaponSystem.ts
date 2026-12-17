@@ -8,6 +8,7 @@ import { BASE_WEAPON_SLOTS } from '../types';
 export interface WeaponSlot { id: string; level: number; evolved: boolean; cooldown: number; activeTime: number; tierDamage: number }
 const COLORS: Record<string, string> = { normal: '#f5f5dc', fire: '#fb572f', water: '#39a9ff', electric: '#fde047', grass: '#67c94b', ice: '#8ee7f5', flying: '#b6a4ef', rock: '#b69e54', ghost: '#8b62a8', psychic: '#f5578e', ground: '#d6b45d' };
 const FULL_TURN = Math.PI * 2;
+const THUNDER_SHOCK_RANGE = 245;
 export const ICE_SHARD_ORBIT_SECONDS = 2.2;
 
 export function psybeamPierce(level: number, evolved: boolean): number {
@@ -17,6 +18,7 @@ export function psybeamPierce(level: number, evolved: boolean): number {
 export class WeaponSystem {
   readonly projectiles = new Pool<Projectile>(300, () => new Projectile());
   readonly slots: WeaponSlot[] = [];
+  private readonly strikeTargets: Enemy[] = [];
 
   add(id: string, tierDamage = 0, slotLimit = BASE_WEAPON_SLOTS): boolean {
     const current = this.slots.find(slot => slot.id === id);
@@ -82,9 +84,10 @@ export class WeaponSystem {
   }
 
   private fire(slot: WeaponSlot, def: WeaponDefinition, player: Player, enemies: readonly Enemy[]): number {
-    const target = this.nearest(player.x, player.y, enemies);
-    if (!target && def.behavior !== 'orbit') return 0;
-    player.attackPulse = .13;
+    const targetedStrike = def.behavior === 'random';
+    const target = targetedStrike ? undefined : this.nearest(player.x, player.y, enemies);
+    if (!target && def.behavior !== 'orbit' && !targetedStrike) return 0;
+    if (!targetedStrike) player.attackPulse = .13;
     const angle = target ? Math.atan2(target.y - player.y, target.x - player.x) : player.facing > 0 ? Math.PI : 0;
     const { stats } = player;
     const extraShots = Math.min(3, stats.amountBonus);
@@ -120,9 +123,25 @@ export class WeaponSystem {
         return spawned ? life : 0;
       }
       case 'random': {
-        for (let i = 0; i < amount; i++) {
-          const randomTarget = enemies[Math.floor(Math.random() * enemies.length)] ?? target!;
-          if (randomTarget.active) this.spawn(randomTarget.x, randomTarget.y, 0, 0, damage, def, color, 18, .18 * stats.durationMult, 20);
+        const targets = this.strikeTargets;
+        targets.length = 0;
+        for (const enemy of enemies) {
+          if (enemy.active && (enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2 <= THUNDER_SHOCK_RANGE ** 2) {
+            targets.push(enemy);
+          }
+        }
+        if (!targets.length) {
+          slot.cooldown = .15;
+          return 0;
+        }
+        for (let i = 0; i < amount && targets.length; i++) {
+          const index = Math.floor(Math.random() * targets.length);
+          const enemy = targets[index]!;
+          targets[index] = targets[targets.length - 1]!;
+          targets.pop();
+          const shot = this.spawn(enemy.x, enemy.y, 0, 0, damage, def, color, 18, .18 * stats.durationMult, 20);
+          if (!shot) break;
+          player.attackPulse = .13;
         }
         return 0;
       }

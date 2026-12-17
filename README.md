@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.11**
+**Version 0.0.12**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout that starts with three move slots and four held item slots. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 

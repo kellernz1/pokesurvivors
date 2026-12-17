@@ -5,6 +5,7 @@ import { PASSIVES } from '../src/data/passives';
 import { MAX_MOVE_LEVEL, WEAPONS } from '../src/data/weapons';
 import { BASE_ITEM_SLOTS, BASE_WEAPON_SLOTS } from '../src/types';
 import { dailyMissions } from '../src/data/dailyMissions';
+import { STARTERS } from '../src/data/starters';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -294,4 +295,14 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   controls.get(`daily-${mission.id}-claim`)!.dispatchEvent(new Event('click'));
   expect(game.save.data.coins).toBe(beforeClaim + mission.reward);
   expect(markup).toContain('Resgatado');
+
+  game['selectedStarter'] = STARTERS.find(starter => starter.id === 'pikachu')!;
+  game.start();
+  const shockTarget = game['waves'].spawn(19, 0, 0, 0)!;
+  shockTarget.x = 150;
+  shockTarget.y = 0;
+  const beforeShock = shockTarget.hp;
+  game['weapons'].update(game.player, game['waves'].enemies.items, 1 / 60);
+  game['combat'](1 / 60);
+  expect(shockTarget.hp).toBeLessThan(beforeShock);
 });

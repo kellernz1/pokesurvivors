@@ -9,14 +9,36 @@ export class SkillRenderer {
     ctx.globalCompositeOperation = 'lighter';
     if (speed > 20) this.drawTrail(ctx, shot);
     ctx.translate(shot.x, shot.y);
-    ctx.rotate(angle);
+    const lightning = shot.kind === 'random' && shot.type === 'electric';
+    if (!lightning) ctx.rotate(angle);
     ctx.shadowColor = shot.color;
     ctx.shadowBlur = effectShadows ? Math.min(24, 7 + shot.radius * .45) : 0;
-    if (shot.kind === 'beam') this.drawBeam(ctx, shot, progress);
+    if (lightning) this.drawLightning(ctx, shot, progress);
+    else if (shot.kind === 'beam') this.drawBeam(ctx, shot, progress);
     else if (shot.kind === 'melee' || shot.kind === 'whip') this.drawSlash(ctx, shot, progress);
     else if (speed < 1 && shot.radius > 20) this.drawArea(ctx, shot, progress, time);
     else this.drawTypedShape(ctx, shot, time);
     ctx.restore();
+  }
+
+  private drawLightning(ctx: CanvasRenderingContext2D, shot: Projectile, progress: number): void {
+    ctx.globalAlpha = 1 - progress;
+    ctx.strokeStyle = shot.color;
+    ctx.lineJoin = 'bevel';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-12, -56);
+    ctx.lineTo(5, -38);
+    ctx.lineTo(-5, -32);
+    ctx.lineTo(10, -18);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff8d8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, shot.radius * (.55 + progress * .45), 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   private drawTrail(ctx: CanvasRenderingContext2D, shot: Projectile): void {

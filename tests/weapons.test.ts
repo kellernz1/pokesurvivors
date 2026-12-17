@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Player } from '../src/entities/Player';
 import { Enemy } from '../src/entities/Enemy';
 import { ICE_SHARD_ORBIT_SECONDS, WeaponSystem } from '../src/systems/WeaponSystem';
@@ -16,6 +16,43 @@ it('allows upgrades to equipped moves at capacity and respects the expanded load
   expect(weapons.add(WEAPONS[0]!.id)).toBe(true);
   for (const move of WEAPONS.slice(3, 6)) expect(weapons.add(move.id, 0, 6)).toBe(true);
   expect(weapons.add(WEAPONS[6]!.id, 0, 6)).toBe(false);
+});
+
+it('aims Thunder Shock at an active enemy in range even when the enemy pool is mostly empty', () => {
+  const weapons = new WeaponSystem();
+  const player = new Player(25);
+  const enemies = Array.from({ length: 350 }, () => new Enemy());
+  const nearby = enemies[349]!;
+  nearby.active = true;
+  nearby.x = 145;
+  const distant = enemies[0]!;
+  distant.active = true;
+  distant.x = 400;
+  weapons.add('thundershock');
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  try {
+    weapons.update(player, enemies, step);
+  } finally {
+    random.mockRestore();
+  }
+  expect(weapons.projectiles.activeCount).toBe(1);
+  expect(weapons.projectiles.items[0]).toMatchObject({ x: 145, type: 'electric', kind: 'random' });
+  expect(player.attackPulse).toBeGreaterThan(0);
+});
+
+it('does not animate Thunder Shock as an attack while every active enemy is out of range', () => {
+  const weapons = new WeaponSystem();
+  const player = new Player(25);
+  const enemy = new Enemy();
+  enemy.active = true;
+  enemy.x = 400;
+  weapons.add('thundershock');
+  weapons.update(player, [enemy], step);
+  expect(weapons.projectiles.activeCount).toBe(0);
+  expect(player.attackPulse).toBe(0);
+  enemy.x = 150;
+  for (let i = 0; i < 12; i++) weapons.update(player, [enemy], step);
+  expect(weapons.projectiles.activeCount).toBe(1);
 });
 
 it('faz duas órbitas completas antes de descontar a recarga de Ice Shard', () => {
