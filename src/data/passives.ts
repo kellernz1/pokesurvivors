@@ -1,6 +1,6 @@
 import type { PokemonType } from '../types';
 
-export type PassiveStat = 'typeDamage' | 'cooldownMult' | 'regen' | 'pickupRadius' | 'moveSpeed' | 'armor' | 'areaMult' | 'durationMult' | 'amountBonus' | 'maxHp' | 'projectileSpeedMult' | 'reflect' | 'healing' | 'goldMult' | 'xpMult' | 'lifeSteal';
+export type PassiveStat = 'typeDamage' | 'cooldownMult' | 'regen' | 'pickupRadius' | 'moveSpeed' | 'armor' | 'areaMult' | 'durationMult' | 'amountBonus' | 'maxHp' | 'projectileSpeedMult' | 'reflect' | 'healing' | 'goldMult' | 'xpMult' | 'lifeSteal' | 'luck';
 interface PassiveBase { id: string; name: string; slug: string; perLevel: number; maxLevel: number; }
 export type PassiveDefinition = PassiveBase & (
   { stat: 'typeDamage'; type: PokemonType } |
@@ -46,5 +46,6 @@ export const PASSIVES: readonly PassiveDefinition[] = [
   { id: 'lucky-egg', name: 'Ovo da Sorte', slug: 'lucky-egg', stat: 'xpMult', perLevel: .08, maxLevel: 5, description: '+8% de XP' },
   { id: 'quick-claw', name: 'Garra Rápida', slug: 'quick-claw', stat: 'cooldownMult', perLevel: -.06, maxLevel: 5, description: '−6% de recarga' },
   { id: 'shell-bell', name: 'Sino de Concha', slug: 'shell-bell', stat: 'lifeSteal', perLevel: .02, maxLevel: 5, description: 'Recupera 2% do dano causado como HP' },
+  { id: 'luck-incense', name: 'Incenso da Sorte', slug: 'luck-incense', stat: 'luck', perLevel: .06, maxLevel: 5, description: '+6 pontos de Sorte para raridade e críticos' },
   { id: 'sitrus-berry', name: 'Fruta Sitrus', slug: 'sitrus-berry', stat: 'regen', perLevel: .3, maxLevel: 5, description: '+0,3 HP/s de regeneração' },
 ];

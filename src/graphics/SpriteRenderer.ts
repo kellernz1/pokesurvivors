@@ -7,11 +7,13 @@ export interface SpriteAnimation {
   spawn?: number;
   attack?: number;
   hurt?: boolean;
+  silhouette?: number;
 }
 
 export class SpriteRenderer {
   private readonly hitMasks = new WeakMap<SpriteAsset, HTMLCanvasElement>();
   private readonly hurtMasks = new WeakMap<SpriteAsset, HTMLCanvasElement>();
+  private readonly silhouetteMasks = new WeakMap<SpriteAsset, HTMLCanvasElement>();
   private readonly outlineMasks = new WeakMap<SpriteAsset, HTMLCanvasElement>();
 
   draw(ctx: CanvasRenderingContext2D, asset: SpriteAsset | undefined, x: number, y: number, size: number, facing = 1, time = 0, flash = 0, animation: SpriteAnimation = {}): void {
@@ -47,10 +49,13 @@ export class SpriteRenderer {
     if (animation.shiny) ctx.filter = 'saturate(1.25) brightness(1.08)';
     ctx.drawImage(asset.source, crop.x, crop.y, crop.width, crop.height, -width / 2, -height, width, height);
     if (animation.shiny) ctx.filter = 'none';
-    if (flash > 0) {
-      const mask = animation.hurt ? this.spriteMask(asset, this.hurtMasks, '#fa473f') : this.spriteMask(asset, this.hitMasks, '#fff0ce');
+    const silhouette = animation.silhouette ?? 0;
+    if (flash > 0 || silhouette > 0) {
+      const mask = silhouette > 0
+        ? this.spriteMask(asset, this.silhouetteMasks, '#fffdf0')
+        : animation.hurt ? this.spriteMask(asset, this.hurtMasks, '#fa473f') : this.spriteMask(asset, this.hitMasks, '#fff0ce');
       if (mask) {
-        ctx.globalAlpha = Math.min(.8, flash * 8);
+        ctx.globalAlpha = silhouette || Math.min(.8, flash * 8);
         ctx.drawImage(mask, -width / 2, -height, width, height);
       }
     }

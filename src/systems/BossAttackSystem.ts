@@ -4,6 +4,7 @@ import type { Player } from '../entities/Player';
 type AttackShape =
   | { kind: 'circle'; radius: number }
   | { kind: 'beam'; angle: number; halfLength: number; halfWidth: number }
+  | { kind: 'orb'; angle: number; radius: number; speed: number }
   | { kind: 'ring'; startRadius: number; endRadius: number; width: number };
 
 export type BossAttack = AttackShape & {
@@ -28,6 +29,10 @@ const BOSS_ATTACKS: Partial<Record<number, { range: number; cooldown: number }>>
 export function shockwaveRadius(attack: Extract<BossAttack, { kind: 'ring' }>): number {
   const progress = Math.max(0, Math.min(1, (attack.time - attack.windup) / attack.duration));
   return attack.startRadius + (attack.endRadius - attack.startRadius) * progress;
+}
+
+export function orbDistance(attack: Extract<BossAttack, { kind: 'orb' }>): number {
+  return Math.max(0, attack.time - attack.windup) * attack.speed;
 }
 
 export class BossAttackSystem {
@@ -85,11 +90,25 @@ export class BossAttackSystem {
         add({ kind: 'beam', angle, halfLength: 230, halfWidth: 24 }, boss.x + Math.cos(angle) * 230,
           boss.y + Math.sin(angle) * 230, '#78dcff', .95, .38);
         break;
-      case 150: { // Psychic
-        const axis = angle + Math.PI / 4;
-        for (const direction of [axis, axis + Math.PI / 2]) {
-          add({ kind: 'beam', angle: direction, halfLength: 170, halfWidth: 19 },
-            player.x, player.y, '#e2a8ff', .85, .35);
+      case 150: {
+        const pattern = boss.attackPattern++ % 3;
+        if (pattern === 0) { // Psychic
+          const axis = angle + Math.PI / 4;
+          for (const direction of [axis, axis + Math.PI / 2]) {
+            add({ kind: 'beam', angle: direction, halfLength: 170, halfWidth: 19 },
+              player.x, player.y, '#e2a8ff', .85, .35);
+          }
+        } else if (pattern === 1) { // Future Sight
+          add({ kind: 'circle', radius: 54 }, player.x, player.y, '#fba6dd', 1.25, .24);
+          for (let i = 0; i < 4; i++) {
+            const direction = angle + i * Math.PI / 2;
+            add({ kind: 'circle', radius: 32 }, player.x + Math.cos(direction) * 91,
+              player.y + Math.sin(direction) * 91, '#fba6dd', 1.4, .24);
+          }
+        } else { // Shadow Ball
+          const start = boss.radius + 12;
+          add({ kind: 'orb', angle, radius: 17, speed: 155 }, boss.x + Math.cos(angle) * start,
+            boss.y + Math.sin(angle) * start, '#c7a4ff', .95, 2.45);
         }
         break;
       }
@@ -104,6 +123,11 @@ export class BossAttackSystem {
         return dx * dx + dy * dy <= (attack.radius + player.radius) ** 2;
       case 'ring':
         return Math.abs(Math.hypot(dx, dy) - shockwaveRadius(attack)) <= attack.width / 2 + player.radius;
+      case 'orb': {
+        const distance = orbDistance(attack);
+        return (dx - Math.cos(attack.angle) * distance) ** 2 + (dy - Math.sin(attack.angle) * distance) ** 2
+          <= (attack.radius + player.radius) ** 2;
+      }
       case 'beam': {
         const cos = Math.cos(attack.angle);
         const sin = Math.sin(attack.angle);

@@ -150,4 +150,18 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   } finally {
     random.mockRestore();
   }
+
+  game.start();
+  game['addPassive']('luck-incense');
+  expect(game.player.stats.luck).toBeCloseTo(.11);
+  game.player.level = 15;
+  game.debug(4);
+  expect(game.state).toBe('PLAYING');
+  expect(game['evolution']).toBeDefined();
+  expect(game['banner']).toBe(0);
+  for (let i = 0; i < 70; i++) game['updatePlaying'](1 / 60);
+  expect(game.player.pokemonId).toBe(2);
+  expect(game.state).toBe('PLAYING');
+  for (let i = 0; i < 50 && game.state === 'PLAYING'; i++) game['updatePlaying'](1 / 60);
+  expect(game.state).toBe('LEVEL_UP');
 });

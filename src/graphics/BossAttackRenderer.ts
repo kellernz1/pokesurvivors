@@ -1,4 +1,4 @@
-import { shockwaveRadius, type BossAttack } from '../systems/BossAttackSystem';
+import { orbDistance, shockwaveRadius, type BossAttack } from '../systems/BossAttackSystem';
 
 export function drawBossAttack(ctx: CanvasRenderingContext2D, attack: BossAttack): void {
   const warning = attack.time < attack.windup;
@@ -18,6 +18,18 @@ export function drawBossAttack(ctx: CanvasRenderingContext2D, attack: BossAttack
       ctx.rotate(attack.angle);
       ctx.rect(-attack.halfLength, -attack.halfWidth, attack.halfLength * 2, attack.halfWidth * 2);
       break;
+    case 'orb': {
+      ctx.rotate(attack.angle);
+      if (warning) {
+        ctx.globalAlpha = .55;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(attack.speed * attack.duration, 0);
+        ctx.stroke();
+        ctx.beginPath();
+      }
+      ctx.arc(orbDistance(attack), 0, attack.radius, 0, Math.PI * 2);
+      break;
+    }
     case 'ring':
       if (warning) {
         ctx.arc(0, 0, attack.startRadius, 0, Math.PI * 2);

@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.3**
+**Version 0.0.4**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout with up to six moves and six held items. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
@@ -45,7 +45,9 @@ Moves can reach level 8. When a move reaches its maximum level and you have its 
 
 Onix appears at 5:00, Snorlax at 10:00, Gyarados at 15:00, and Mewtwo at 20:00. Minibosses and shiny enemies always drop Poké Balls. Defeat Mewtwo to win the run. If you lose all your HP, the run ends in defeat.
 
-Watch the ground for boss attack warnings. Onix marks three rockfall zones, Snorlax sends out a spreading shockwave, Gyarados aims a jet of water, and Mewtwo marks two intersecting psychic beams.
+Watch the ground for boss attack warnings. Onix marks three rockfall zones, Snorlax sends out a spreading shockwave, and Gyarados aims a jet of water. Mewtwo cycles between intersecting psychic beams, delayed Future Sight strikes, and a Shadow Ball projectile.
+
+Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run.
 
 ## Sprites, network, and offline mode
 

@@ -7,6 +7,8 @@ export function normalizeLanguage(value: unknown): Language {
 }
 
 const ENGLISH: Readonly<Record<string, string>> = {
+  "Incenso da Sorte": "Luck Incense",
+  "+6 pontos de Sorte para raridade e críticos": "+6 Luck for reward rarity and critical hits",
   "Versão": "Version",
   "Escolha a região": "Choose a region",
   "Região": "Region",

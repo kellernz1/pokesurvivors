@@ -21,6 +21,12 @@ describe('dados', () => {
   it('sorteia os cinco tiers nos limites de suas faixas', () => {
     expect([0, .6, .87, .97, .9899, .99].map(roll => rollTier(roll).percent)).toEqual([3, 7, 12, 18, 18, 25]);
   });
+  it('melhora a raridade para o mesmo sorteio quando a Sorte sobe', () => {
+    expect(rollTier(.55).id).toBe('common');
+    expect(rollTier(.55, .11).id).toBe('uncommon');
+    expect(rollTier(.98).id).toBe('epic');
+    expect(rollTier(.98, .11).id).toBe('legendary');
+  });
   it('seleciona a espécie correta antes e depois de cada evolução', () => {
     const expected = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [25, 26]];
     STARTERS.forEach((starter, index) => {

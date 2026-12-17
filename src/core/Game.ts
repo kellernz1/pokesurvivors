@@ -11,12 +11,12 @@ import { rollTier, type UpgradeTier } from '../data/rarities';
 import { EnemyProjectileSystem } from '../systems/EnemyProjectileSystem';
 import { BossAttackSystem } from '../systems/BossAttackSystem';
 import { drawBossAttack } from '../graphics/BossAttackRenderer';
+import { drawEvolutionEnergy, EVOLUTION_REVEAL, EVOLUTION_SECONDS } from '../graphics/EvolutionRenderer';
 
 interface PassiveSlot {id:string;level:number}
 interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve';tier?:UpgradeTier}
 const GOLD_DROP_CHANCE = .09;
 const MAGNET_DROP_CHANCE = .004;
-const EVOLUTION_SECONDS = .95;
 const HURT_SECONDS = .28;
 const MAX_ENEMY_RADIUS = Math.max(...ENEMIES.map(enemy => enemy.radius));
 const STARTER_ROLES:Record<string,{role:string;accent:string;sprite:string}>={bulbasaur:{role:'Guardião da Floresta',accent:'#64d96b',sprite:'miracle-seed'},charmander:{role:'Ataque Incandescente',accent:'#ff7459',sprite:'charcoal'},squirtle:{role:'Defensor da Maré',accent:'#59b9ff',sprite:'mystic-water'},pikachu:{role:'Velocidade Elétrica',accent:'#ffd84a',sprite:'magnet'}};
@@ -213,8 +213,11 @@ export class Game {
   private updatePlaying(dt: number): void {
     this.banner = Math.max(0, this.banner - dt);
     if (this.evolution) {
+      const revealAt = EVOLUTION_SECONDS * (1 - EVOLUTION_REVEAL);
+      const previous = this.evolution.remaining;
       this.evolution.remaining -= dt;
-      this.camera.updateShake(dt);
+      this.camera.update(this.player.x, this.player.y, 0, 0, dt);
+      if (previous > revealAt && this.evolution.remaining <= revealAt) this.revealEvolution();
       this.particles.update(dt);
       if (this.evolution.remaining <= 0) {
         this.evolution = undefined;
@@ -234,7 +237,7 @@ export class Game {
       this.showBanner(`${this.t(boss ? 'Chefe' : 'Próximo chefe')} · ${name}`);
       this.audio.play('boss');
       if (boss) this.boss = boss;
-    });
+    }, this.player.stats.moveSpeed);
     this.weapons.update(this.player, this.waves.enemies.items, dt);
     this.combat(dt);
     if (this.state !== 'PLAYING') return;
@@ -454,7 +457,7 @@ export class Game {
     const result: Choice[] = [];
     const take = (options: Choice[]): void => {
       const [choice] = options.splice(Math.floor(Math.random() * options.length), 1);
-      if (choice) result.push({ ...choice, tier: rollTier() });
+      if (choice) result.push({ ...choice, tier: rollTier(Math.random(), this.player.stats.luck) });
     };
     if (moves.length) take(moves);
     if (items.length) take(items);
@@ -550,6 +553,7 @@ export class Game {
       case 'healing': stats.regen += .2 * (1 + bonus); stats.healingBonus += value; break;
       case 'reflect': stats.reflect += value; break;
       case 'lifeSteal': stats.lifeSteal += value; break;
+      case 'luck': stats.luck += value; break;
     }
   }
   private checkEvolution(): void {
@@ -566,13 +570,16 @@ export class Game {
     this.player.hp = this.player.stats.maxHp;
     this.player.hurtTime = 0;
     this.player.stats.moveSpeed *= 1.08 ** stagesGained;
+    this.updateHud();
+  }
+
+  private revealEvolution(): void {
+    const next = this.selectedStarter.line[this.currentStage]!;
     const portrait = this.ui.querySelector<HTMLImageElement>('#playerportrait');
     if (portrait) portrait.src = this.api.uiSprite(`pokemon-${next.id}`);
     const name = this.ui.querySelector('#playername');
     if (name) name.textContent = next.name;
-    this.updateHud();
     this.particles.burst(this.player.x, this.player.y - 28, '#fff2a5', 24);
-    this.showBanner(`${before.name} → ${next.name}`);
     this.audio.play('level');
   }
   private handleDeath():void{if(!this.reviveUsed&&(this.save.data.upgrades.revive??0)>0){this.reviveUsed=true;this.player.hp=this.player.stats.maxHp*.5;this.player.invulnerability=2;this.showBanner(this.t("Revive!"));}else this.finish(false);}
@@ -680,11 +687,17 @@ export class Game {
       ctx.fillStyle = '#fff5db';
       ctx.fillRect(shot.x - 2, shot.y - 2, 4, 4);
     }
+    if (this.evolution) {
+      const progress = 1 - this.evolution.remaining / EVOLUTION_SECONDS;
+      ctx.fillStyle = `rgba(13, 22, 39, ${Math.sin(progress * Math.PI) * .45})`;
+      ctx.fillRect(this.camera.x - halfWidth - 16, this.camera.y - halfHeight - 16, 2 * halfWidth + 32, 2 * halfHeight + 32);
+      drawEvolutionEnergy(ctx, this.player.x, this.player.y, progress);
+    }
     this.drawPlayer(ctx);
     const particleMargin = 96 + 16 / scale + this.camera.shake;
     this.particles.draw(ctx, this.camera.x - halfWidth - particleMargin, this.camera.y - halfHeight - particleMargin,
       this.camera.x + halfWidth + particleMargin, this.camera.y + halfHeight + particleMargin);
-    if(this.banner>0)this.drawBanner(ctx);
+    if (this.banner > 0 && !this.evolution) this.drawBanner(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, width, height);
@@ -698,34 +711,15 @@ export class Game {
   private drawPlayer(ctx: CanvasRenderingContext2D): void {
     const { player, evolution } = this;
     const progress = evolution ? 1 - evolution.remaining / EVOLUTION_SECONDS : 0;
-    const previous = evolution && progress < .47 ? evolution : undefined;
+    const previous = evolution && progress < EVOLUTION_REVEAL ? evolution : undefined;
     const stage = previous?.previousStage ?? this.currentStage;
     const id = previous?.previousId ?? player.pokemonId;
-    const flash = evolution ? Math.max(0, 1 - Math.abs(progress - .47) * 2.5) * .19 : player.hurtTime * .7;
-    if (evolution) {
-      ctx.save();
-      ctx.translate(player.x, player.y);
-      ctx.globalAlpha = Math.sin(progress * Math.PI);
-      ctx.strokeStyle = '#fff1a6';
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 2; i++) {
-        const ring = 17 + 38 * progress + i * 9;
-        ctx.beginPath();
-        ctx.ellipse(0, -8 - progress * (i * 32 + 9), ring, ring * .3, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#fffbd8';
-      for (let i = 0; i < 8; i++) {
-        const angle = i * Math.PI / 4 + progress * Math.PI * 1.5;
-        const x = Math.cos(angle) * (26 + progress * 22);
-        const y = Math.sin(angle) * 14 - progress * 78;
-        ctx.fillRect(x - 2, y - 2, 4, 4);
-      }
-      ctx.restore();
-    }
+    const silhouette = evolution ? Math.max(0, 1 - Math.abs(progress - EVOLUTION_REVEAL) * (previous ? 2.4 : 5)) : 0;
+    const lift = evolution ? Math.sin(progress * Math.PI) * 12 : 0;
     const moving = !evolution && Math.abs(this.input.x) + Math.abs(this.input.y) > .12;
-    this.sprites.draw(ctx, this.api.get(`pokemon-${id}`), player.x, player.y, 58 + stage * 7, player.facing,
-      this.visualTime, flash, { moving, attack: player.attackPulse, hurt: !evolution && player.hurtTime > 0 });
+    this.sprites.draw(ctx, this.api.get(`pokemon-${id}`), player.x, player.y - lift, 58 + stage * 7, player.facing,
+      this.visualTime, player.hurtTime * .7, { moving, attack: evolution ? 0 : player.attackPulse,
+        hurt: player.hurtTime > 0, silhouette });
   }
 
   private drawBanner(ctx: CanvasRenderingContext2D): void {

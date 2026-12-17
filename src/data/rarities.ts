@@ -13,8 +13,11 @@ const TIERS: readonly UpgradeTier[] = [
   { id: 'legendary', label: 'Lendário', percent: 25, weight: 1 },
 ];
 
-export function rollTier(random = Math.random()): UpgradeTier {
-  let roll = random * 100;
+export const BASE_LUCK = .05;
+
+export function rollTier(random = Math.random(), luck = BASE_LUCK): UpgradeTier {
+  const bonus = Math.max(0, luck - BASE_LUCK);
+  let roll = (bonus === 0 ? random : 1 - (1 - random) ** (1 + 3 * bonus)) * 100;
   for (const tier of TIERS) {
     if (roll < tier.weight) return tier;
     roll -= tier.weight;
