@@ -247,7 +247,6 @@ button:disabled:hover { transform: none; box-shadow: none; }
 .player-status .hp i { display: block; height: 100%; background: linear-gradient(90deg,#3ebf68,#79e687); box-shadow: 0 0 9px rgba(77,220,112,.55); transition: width .14s; }
 .player-status small { color: #b8ccce; font-size: 10px; }
 .slots { position: absolute; right: 13px; bottom: 13px; display: flex; flex-direction: column; align-items: flex-end; }
-.slots > small { margin-bottom: 5px; color: rgba(255,255,255,.72); font-size: 9px; letter-spacing: .11em; }
 .weapon-slots, .passive-slots { display: flex; gap: 5px; }
 .passive-slots { margin-top: 5px; }
 .weapon-slots span, .passive-slots span { position: relative; display: grid; width: 39px; height: 39px; place-items: center; border: 1px solid color-mix(in srgb,var(--slot,#fff) 55%, transparent); border-radius: 7px; background: rgba(4,22,28,.82); backdrop-filter: blur(6px); }

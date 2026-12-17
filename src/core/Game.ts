@@ -8,10 +8,12 @@ import { menuIcon } from '../ui/MenuIcons';
 import { version } from '../../package.json';
 import { REGIONS } from '../data/regions';
 import { rollTier, type UpgradeTier } from '../data/rarities';
+import { EnemyProjectileSystem } from '../systems/EnemyProjectileSystem';
 
 interface PassiveSlot {id:string;level:number}
 interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve';tier?:UpgradeTier}
 const GOLD_DROP_CHANCE = .09;
+const MAGNET_DROP_CHANCE = .004;
 const EVOLUTION_SECONDS = .95;
 const HURT_SECONDS = .28;
 const MAX_ENEMY_RADIUS = Math.max(...ENEMIES.map(enemy => enemy.radius));
@@ -34,6 +36,7 @@ export class Game {
   private readonly world=new WorldRenderer();private readonly sprites=new SpriteRenderer();private readonly skillRenderer=new SkillRenderer();private readonly weapons=new WeaponSystem();private readonly waves=new WaveDirector();private readonly pickups=new Pool<Pickup>(400,()=>new Pickup());private readonly particles=new ParticleSystem();private readonly grid=new SpatialGrid<Enemy>();private readonly nearby:Enemy[]=[];
   private passives:PassiveSlot[]=[];private time=0;private visualTime=0;private pendingLevels=0;private selectedStarter:StarterDefinition=STARTERS[0]!;private currentStage=0;private boss?:Enemy;private banner=0;private bannerText='';private reviveUsed=false;private invincible=false;private debugVisible=false;
   private crowdPhase = 0;
+  private readonly enemyShots = new EnemyProjectileSystem();
   private lastFps = 0;
   private frameCount = 0;
   private fpsStart = 0;
@@ -168,6 +171,7 @@ export class Game {
     this.applyShop();
     this.weapons.slots.length = 0;
     this.weapons.projectiles.clear();
+    this.enemyShots.projectiles.clear();
     this.weapons.add(starter.weaponId);
     this.passives = [];
     this.waves.reset();
@@ -228,6 +232,11 @@ export class Game {
     });
     this.weapons.update(this.player, this.waves.enemies.items, dt);
     this.combat(dt);
+    if (this.state !== 'PLAYING') return;
+    this.enemyShots.update(this.waves.enemies.items, this.player, dt, attack => {
+      if (this.player.invulnerability <= 0 && !this.invincible) this.hurtPlayer(attack);
+      return this.state === 'PLAYING';
+    });
     if (this.state !== 'PLAYING') return;
     this.updatePickups(dt);
     this.particles.update(dt);
@@ -300,19 +309,8 @@ export class Game {
       if (!enemy.active) continue;
       if (this.player.invulnerability <= 0 && !this.invincible &&
           (enemy.x - this.player.x) ** 2 + (enemy.y - this.player.y) ** 2 < (enemy.radius + this.player.radius) ** 2) {
-        const damage = contactDamage(enemy.attack, this.player.stats.armor);
-        this.player.hp = Math.max(0, this.player.hp - damage);
-        this.player.invulnerability = .5;
-        this.player.hurtTime = HURT_SECONDS;
-        this.particles.number(this.player.x, this.player.y - 50, -damage, '#ff765c', false);
-        this.particles.impact(this.player.x, this.player.y - 16, '#ff765c', 23);
-        this.particles.burst(this.player.x, this.player.y - 16, '#ff765c', 7);
-        this.camera.addShake(this.save.data.options.reducedShake ? 3 : 8);
-        this.audio.play('hurt');
-        if (this.player.hp <= 0) {
-          this.handleDeath();
-          if (this.state !== 'PLAYING') return;
-        }
+        const damage = this.hurtPlayer(enemy.attack);
+        if (this.state !== 'PLAYING') return;
         if (this.player.stats.reflect > 0) {
           enemy.hp -= damage * this.player.stats.reflect;
           if (enemy.hp <= 0) {
@@ -339,8 +337,36 @@ export class Game {
       }
     }
   }
-  private killEnemy(enemy:Enemy):void{enemy.active=false;this.player.kills++;const def=enemyById(enemy.definitionId);this.particles.burst(enemy.x,enemy.y,enemy.shiny?'#fde047':'#fff',8);this.spawnPickup(enemy.x,enemy.y,'xp',def.xp);if(this.player.level<MAX_RUN_LEVEL&&Math.random()<RARE_CANDY_DROP_CHANCE)this.spawnPickup(enemy.x-12,enemy.y,'rare-candy',1);if(Math.random()<GOLD_DROP_CHANCE)this.spawnPickup(enemy.x+8,enemy.y,'gold',1);if(enemy.shiny||enemy.boss)this.spawnPickup(enemy.x,enemy.y-8,'chest',enemy.boss?3:1);if(Math.random()<.006)this.spawnPickup(enemy.x,enemy.y,'berry',20);const dex=this.save.data.pokedex[String(def.id)]??{seen:true,kills:0,bestTime:0};dex.seen=true;dex.kills++;dex.bestTime=Math.max(dex.bestTime,this.time);this.save.data.pokedex[String(def.id)]=dex;if(enemy===this.boss){this.boss=undefined;if(enemy.definitionId===150)this.finish(true);}}
-  private spawnPickup(x:number,y:number,kind:PickupKind,value:number):void{const pickup=this.pickups.acquire();if(!pickup&&kind==='xp'){for(const item of this.pickups.items)if(item.active&&item.kind==='xp'){item.value+=value;return;}}if(pickup)pickup.spawn(x,y,kind,value);}
+  private hurtPlayer(attack: number): number {
+    const { player } = this;
+    const damage = contactDamage(attack, player.stats.armor);
+    player.hp = Math.max(0, player.hp - damage);
+    player.invulnerability = .5;
+    player.hurtTime = HURT_SECONDS;
+    this.particles.number(player.x, player.y - 50, -damage, '#ff765c', false);
+    this.particles.impact(player.x, player.y - 16, '#ff765c', 23);
+    this.particles.burst(player.x, player.y - 16, '#ff765c', 7);
+    this.camera.addShake(this.save.data.options.reducedShake ? 3 : 8);
+    this.audio.play('hurt');
+    if (player.hp <= 0) this.handleDeath();
+    return damage;
+  }
+  private killEnemy(enemy:Enemy):void{enemy.active=false;this.player.kills++;const def=enemyById(enemy.definitionId);this.particles.burst(enemy.x,enemy.y,enemy.shiny?'#fde047':'#fff',8);this.spawnPickup(enemy.x,enemy.y,'xp',def.xp);if(this.player.level<MAX_RUN_LEVEL&&Math.random()<RARE_CANDY_DROP_CHANCE)this.spawnPickup(enemy.x-12,enemy.y,'rare-candy',1);if(Math.random()<GOLD_DROP_CHANCE)this.spawnPickup(enemy.x+8,enemy.y,'gold',1);if(enemy.shiny||enemy.boss)this.spawnPickup(enemy.x,enemy.y-8,'chest',enemy.boss?3:1);if(Math.random()<MAGNET_DROP_CHANCE)this.spawnPickup(enemy.x+13,enemy.y-10,'magnet',1);if(Math.random()<.006)this.spawnPickup(enemy.x,enemy.y,'berry',20);const dex=this.save.data.pokedex[String(def.id)]??{seen:true,kills:0,bestTime:0};dex.seen=true;dex.kills++;dex.bestTime=Math.max(dex.bestTime,this.time);this.save.data.pokedex[String(def.id)]=dex;if(enemy===this.boss){this.boss=undefined;if(enemy.definitionId===150)this.finish(true);}}
+  private spawnPickup(x: number, y: number, kind: PickupKind, value: number): void {
+    let pickup = this.pickups.acquire();
+    if (!pickup && kind === 'magnet') {
+      const xp = this.pickups.items.find(item => item.active && item.kind === 'xp' && !item.magnetized);
+      if (xp) {
+        pickup = this.pickups.items.find(item => item !== xp && item.active && item.kind === 'xp' && !item.magnetized);
+        if (pickup) xp.value += pickup.value;
+      }
+    }
+    if (pickup) pickup.spawn(x, y, kind, value);
+    else if (kind === 'xp') {
+      const xp = this.pickups.items.find(item => item.active && item.kind === 'xp');
+      if (xp) xp.value += value;
+    }
+  }
   private updatePickups(dt:number):void{const items=this.pickups.items;for(let i=0;i<items.length;i++){const pickup=items[i]!;if(!pickup.active)continue;pickup.update(this.player.x,this.player.y,this.player.stats.pickupRadius,dt);if((pickup.x-this.player.x)**2+(pickup.y-this.player.y)**2<(pickup.radius+this.player.radius)**2){pickup.active=false;this.collect(pickup);if(this.state!=='PLAYING'||this.evolution)break;}}}
   private collect(pickup: Pickup): void {
     this.audio.play('pickup');
@@ -364,7 +390,10 @@ export class Game {
     } else if (pickup.kind === 'berry') {
       this.player.heal(pickup.value);
     } else if (pickup.kind === 'magnet') {
-      for (const item of this.pickups.items) item.magnetized = true;
+      for (const item of this.pickups.items) {
+        if (item.active && (item.kind === 'xp' || item.kind === 'gold')) item.magnetized = true;
+      }
+      this.showBanner(this.t('Ímã coletado!'));
     } else {
       this.openChest();
     }
@@ -628,6 +657,18 @@ export class Game {
       if(!enemy.active||!this.camera.visible(enemy.x,enemy.y))continue;
       if (enemy.boss || enemy.shiny || enemy.statusTimer > 0) this.drawEnemyEffects(ctx, enemy);
       this.sprites.draw(ctx,this.api.get(`${enemy.shiny?'shiny-':''}pokemon-${enemy.definitionId}`),enemy.x,enemy.y,enemy.radius*(enemy.boss?2.8:2.5),enemy.x<this.player.x?-1:1,this.visualTime,enemy.flash,{moving:true,boss:enemy.boss,shiny:enemy.shiny,spawn:enemy.age});
+    }
+    for (const shot of this.enemyShots.projectiles.items) {
+      if (!shot.active || !this.camera.visible(shot.x, shot.y)) continue;
+      ctx.fillStyle = shot.color;
+      ctx.strokeStyle = '#271b3c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(shot.x, shot.y, shot.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff5db';
+      ctx.fillRect(shot.x - 2, shot.y - 2, 4, 4);
     }
     this.drawPlayer(ctx);
     const particleMargin = 96 + 16 / scale + this.camera.shake;
@@ -954,8 +995,7 @@ export class Game {
       if (!item) return empty;
       return `<span title="${this.t(item.name)}"><img src="${this.api.uiSprite(`item-${item.slug}`)}" alt="${this.t(item.name)}"><b>${slot.level}</b></span>`;
     }).join('');
-    slots.innerHTML = `<small>${this.t("BUILD ATUAL")}</small>
-      <div class="weapon-slots" role="group" aria-label="${this.t('Golpes')}">${weapons}</div>
+    slots.innerHTML = `<div class="weapon-slots" role="group" aria-label="${this.t('Golpes')}">${weapons}</div>
       <div class="passive-slots" role="group" aria-label="${this.t('Itens')}">${items}</div>`;
   }
   private formatTime(seconds:number):string{return `${Math.floor(seconds/60).toString().padStart(2,'0')}:${Math.floor(seconds%60).toString().padStart(2,'0')}`;}

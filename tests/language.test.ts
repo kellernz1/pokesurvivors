@@ -100,6 +100,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game.start();
   const build = controls.get('slots')!.innerHTML;
   expect(build.match(/class="empty-slot"/g)).toHaveLength(11);
+  expect(build).not.toContain('CURRENT BUILD');
   expect(build).toContain('title="Razor Leaf"');
   expect(build).toContain('src="type-grass"');
   controls.get('pauseButton')!.dispatchEvent(new Event('click'));
@@ -125,6 +126,13 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   controls.get('resume')!.dispatchEvent(new Event('click'));
   expect(game.state).toBe('PLAYING');
   expect(markup).toContain('NV. 1');
+
+  for (const kind of ['xp', 'gold', 'rare-candy', 'chest', 'magnet'] as const) {
+    game['spawnPickup'](1500, 0, kind, 1);
+  }
+  const pickups = game['pickups'].items.filter(item => item.active);
+  game['collect'](pickups.find(item => item.kind === 'magnet')!);
+  expect(pickups.filter(item => item.magnetized).map(item => item.kind)).toEqual(['xp', 'gold']);
 
   const random = vi.spyOn(Math, 'random').mockReturnValueOnce(.1).mockReturnValueOnce(.7)
     .mockReturnValueOnce(.05).mockReturnValueOnce(.99);

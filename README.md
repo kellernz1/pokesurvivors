@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.1**
+**Version 0.0.2**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout with up to six moves and six held items. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
@@ -36,6 +36,8 @@ Subsequent pushes to `main` run the tests, build the game, and publish `dist/` a
 - **Reward cards** — Click or tap the reward you want. The numbers shown identify the three choices.
 
 ## How to play
+
+Oddish, Magnemite, Gastly, and Koffing fire slow projectiles you can dodge. Enemies occasionally drop a Magnet that pulls all uncollected Exp. Candy and Pokédollars toward you.
 
 Bulbasaur, Charmander, and Squirtle are available from the start. Survive for ten minutes to unlock Pikachu. Exp. Candy grants XP. Each defeated enemy has a 0.4% chance to drop a Rare Candy, which grants one full level and preserves your accumulated XP until you reach the run's level cap. Berries restore HP, and you can spend Pokédollars on permanent upgrades at the Poké Mart. The Pokédex tracks encounters and defeats.
 

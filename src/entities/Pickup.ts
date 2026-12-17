@@ -9,7 +9,8 @@ export class Pickup {active=false;x=0;y=0;radius=10;kind:PickupKind='xp';value=1
     if (distanceSquared === 0 || (!this.magnetized && distanceSquared >= pickupRadius * pickupRadius)) return;
     const distance = Math.sqrt(distanceSquared);
     const speed = this.magnetized ? 500 : Math.max(140, 360 - distance);
-    this.x += dx / distance * speed * dt;
-    this.y += dy / distance * speed * dt;
+    const step = Math.min(1, speed * dt / distance);
+    this.x += dx * step;
+    this.y += dy * step;
   }
 }

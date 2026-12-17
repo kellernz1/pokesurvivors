@@ -125,7 +125,7 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "SILHUETA NÃO IDENTIFICADA": "UNIDENTIFIED SPECIES",
   "AMEAÇA DETECTADA": "THREAT DETECTED",
   "NV.": "LV.",
-  "BUILD ATUAL": "CURRENT BUILD",
+  "Ímã coletado!": "Magnet collected!",
   "inimigos": "enemies",
   "projéteis": "projectiles",
   "partículas": "particles",
