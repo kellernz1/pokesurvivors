@@ -92,6 +92,20 @@ it('aumenta o alcance de Vine Whip e aplica carvão só ao tipo Fogo', () => {
   expect(ember.damage).toBeCloseTo(10 * 1.07 * 1.08);
 });
 
+it('starts Bulldoze at radius 62 and adds 5% of its base area per level', () => {
+  const weapons = new WeaponSystem();
+  const player = new Player();
+  for (let level = 1; level <= 8; level++) {
+    weapons.add('bulldoze');
+    weapons.slots[0]!.cooldown = 0;
+    weapons.projectiles.clear();
+    weapons.update(player, [target], step);
+    const pulse = weapons.projectiles.items.find(shot => shot.active)!;
+    expect((pulse.radius / 62) ** 2).toBeCloseTo(1 + (level - 1) * .05);
+    expect(pulse.damage).toBeCloseTo(10 * (1 + (level - 1) * .2));
+  }
+});
+
 it('aumenta em um a perfuração de Psybeam por nível e dá 99 na evolução', () => {
   const weapons = new WeaponSystem();
   const player = new Player();

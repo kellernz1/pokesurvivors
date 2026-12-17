@@ -2,12 +2,13 @@ import { GamepadInput, type GamepadAction } from './GamepadInput';
 
 export class Input {
   x = 0; y = 0; pausePressed = false; mutePressed = false; confirmPressed = false;
+  interactPressed = false;
   private readonly keys = new Set<string>(); private touchId: number | null = null; private touchX = 0; private touchY = 0; private originX = 0; private originY = 0;
   private pointerEnabled = false;
   private readonly gamepad = new GamepadInput();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    addEventListener('keydown', event => { this.keys.add(event.code); if (event.code === 'Escape' || event.code === 'KeyP') this.pausePressed = true; if (event.code === 'KeyM') this.mutePressed = true; if ((event.code === 'Enter' || event.code === 'Space') && !(event.target instanceof HTMLButtonElement)) this.confirmPressed = true; });
+    addEventListener('keydown', event => { this.keys.add(event.code); if (event.code === 'KeyE' && !event.repeat) this.interactPressed = true; if (event.code === 'Escape' || event.code === 'KeyP') this.pausePressed = true; if (event.code === 'KeyM') this.mutePressed = true; if ((event.code === 'Enter' || event.code === 'Space') && !(event.target instanceof HTMLButtonElement)) this.confirmPressed = true; });
     addEventListener('keyup', event => this.keys.delete(event.code));
     canvas.addEventListener('pointerdown', event => {
       if (!this.pointerEnabled || this.touchId !== null || event.button !== 0 || event.clientX >= innerWidth * 0.6) return;
@@ -40,6 +41,6 @@ export class Input {
     const length = Math.hypot(this.x, this.y); if (length > 1) { this.x /= length; this.y /= length; }
     return action;
   }
-  consume(): void { this.pausePressed = false; this.mutePressed = false; this.confirmPressed = false; }
+  consume(): void { this.pausePressed = false; this.mutePressed = false; this.confirmPressed = false; this.interactPressed = false; }
   draw(ctx: CanvasRenderingContext2D): void { if (!this.pointerEnabled || this.touchId === null) return; ctx.save(); ctx.setTransform(this.canvas.width / innerWidth, 0, 0, this.canvas.height / innerHeight, 0, 0); ctx.globalAlpha = 0.45; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.originX, this.originY, 42, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(this.touchX, this.touchY, 18, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore(); }
 }

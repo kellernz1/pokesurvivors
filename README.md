@@ -1,6 +1,6 @@
 # PokéSurvivors
 
-**Version 0.0.12**
+**Version 0.0.15**
 
 PokéSurvivors is a 2D action roguelite for the browser inspired by the pace of *survivors* games. You control a Pokémon, dodge hordes, and build a loadout that starts with three move slots and four held item slots. Attacks are automatic. To win, defeat Mewtwo at the end of the 20-minute run.
 
@@ -37,9 +37,13 @@ Subsequent pushes to `main` run the tests, build the game, and publish `dist/` a
 
 Under **Options → Video**, choose Auto, Standard, or Low render resolution. You can also turn off soft shadows on attacks, particles, and damage numbers. The settings are available from the pause menu and are saved in your browser.
 
+When an interaction prompt appears, press **E**, **A / Cross** on a controller, or tap the prompt.
+
 ## How to play
 
 Oddish, Magnemite, Gastly, and Koffing fire slow projectiles you can dodge. Enemies occasionally drop a Magnet that pulls all uncollected Exp. Candy and Pokédollars toward you.
+
+Break crates to look for Pokédollars or a Magnet. Some crates are empty. Each Oran Berry tree restores up to 30 HP once per run.
 
 Bulbasaur, Charmander, and Squirtle are available from the start. Survive for ten minutes to unlock Pikachu. Exp. Candy grants XP, and the player can keep leveling up throughout the run. Each defeated enemy has a 0.4% chance to drop a Rare Candy, which grants one full level and preserves your accumulated XP. Berries restore HP, and you can spend Pokédollars on permanent upgrades at the Poké Mart. The Pokédex tracks encounters and defeats.
 
@@ -57,7 +61,7 @@ Onix appears at 5:00, Snorlax at 10:00, Gyarados at 15:00, and Mewtwo at 20:00. 
 
 Watch the ground for boss attack warnings. Onix marks three rockfall zones, Snorlax sends out a spreading shockwave, and Gyarados aims a jet of water. Mewtwo cycles between intersecting psychic beams, delayed Future Sight strikes, and a Shadow Ball projectile.
 
-Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run.
+Luck increases the chance of better reward tiers for both moves and items. Luck Incense adds Luck during a run. Razor Claw adds 5 percentage points of critical hit chance per level before rarity bonuses.
 
 When you run out of upgrades, choose a Berry to restore HP or a Magnet to collect the Exp. Candy and Pokédollars on the ground.
 

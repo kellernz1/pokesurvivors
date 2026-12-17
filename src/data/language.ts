@@ -7,6 +7,14 @@ export function normalizeLanguage(value: unknown): Language {
 }
 
 const ENGLISH: Readonly<Record<string, string>> = {
+  "Garra Afiada": "Razor Claw",
+  "+5 pontos percentuais de chance de crítico": "+5 percentage points of critical hit chance",
+  "Quebrar caixa": "Break crate",
+  "Colher Oran Berry": "Pick Oran Berry",
+  "HP já está cheio": "HP is already full",
+  "Caixa vazia": "Empty crate",
+  "Dinheiro na caixa!": "Money in the crate!",
+  "Ímã na caixa!": "Magnet in the crate!",
   "Missões diárias": "Daily Missions",
   "Ganhe Pokédollars": "Earn Pokédollars",
   "As missões renovam à meia-noite, no horário local.": "Missions reset at midnight in your local time.",
@@ -54,6 +62,7 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "de potência": "effect strength",
   "de dano base": "base damage",
   "+20% de dano base": "+20% base damage",
+  "de área base": "base area",
   "Perfuração": "Pierce",
   "+8% de dano do tipo": "+8% type damage",
   "Lutador": "Fighting",

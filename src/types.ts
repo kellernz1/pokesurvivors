@@ -9,7 +9,7 @@ export interface Stats {
   cooldownMult: number; areaMult: number; projectileSpeedMult: number; durationMult: number;
   amountBonus: number; pickupRadius: number; xpMult: number; goldMult: number; luck: number;
   typeDamage: Partial<Record<PokemonType, number>>;
-  lifeSteal: number; healingBonus: number; reflect: number;
+  lifeSteal: number; healingBonus: number; reflect: number; critChanceBonus: number;
 }
 export interface CircleEntity extends Vector2 { radius: number; active: boolean }
 export interface SpriteAsset { source: CanvasImageSource; crop: DOMRect; footOffset: number; procedural: boolean }

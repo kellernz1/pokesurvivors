@@ -26,6 +26,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     constructor(private readonly id: string) { super(); }
     value = '';
     checked = false;
+    textContent = '';
     dataset: { buy?: string } = {};
     innerHTML = '';
     style = {};
@@ -305,4 +306,58 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game['weapons'].update(game.player, game['waves'].enemies.items, 1 / 60);
   game['combat'](1 / 60);
   expect(shockTarget.hp).toBeLessThan(beforeShock);
+
+  game.start();
+  game.player.x = 110;
+  game.player.y = 105;
+  game['updatePlaying'](0);
+  expect(controls.get('world-interact')!.textContent).toBe('Quebrar caixa');
+  const crateRoll = vi.spyOn(Math, 'random').mockReturnValue(.3);
+  try {
+    controls.get('world-interact')!.dispatchEvent(new Event('click'));
+    game['updatePlaying'](0);
+    game.input.consume();
+  } finally {
+    crateRoll.mockRestore();
+  }
+  expect(game['pickups'].items.filter(item => item.active && item.kind === 'gold')).toHaveLength(1);
+  expect(controls.get('world-interact')!.textContent).toBe('');
+
+  game.player.x = 285;
+  game.player.y = 192;
+  game['updatePlaying'](0);
+  expect(controls.get('world-interact')!.textContent).toBe('Colher Oran Berry');
+  controls.get('world-interact')!.dispatchEvent(new Event('click'));
+  game['updatePlaying'](0);
+  game.input.consume();
+  expect(controls.get('world-interact')!.textContent).toBe('Colher Oran Berry');
+  game.player.hp = 40;
+  controls.get('world-interact')!.dispatchEvent(new Event('click'));
+  game['updatePlaying'](0);
+  game.input.consume();
+  expect(game.player.hp).toBe(70);
+  expect(controls.get('world-interact')!.textContent).toBe('');
+
+  game.start();
+  game['weapons'].slots.length = 0;
+  game['weapons'].add('bulldoze');
+  expect(game['availableUpgrades']().find(choice => choice.id === 'bulldoze')?.description)
+    .toContain('+20% de dano base · +5% de área base');
+  expect(game['availableUpgrades']().some(choice => choice.id === 'razor-claw')).toBe(true);
+  const luckBeforeClaw = game.player.stats.luck;
+  game['addPassive']('razor-claw', .07);
+  expect(game.player.stats.luck).toBe(luckBeforeClaw);
+  expect(game.player.stats.critChanceBonus).toBeCloseTo(.0535);
+  const edgeEnemy = game['waves'].spawn(19, 0, 0, 0)!;
+  edgeEnemy.x = 71;
+  edgeEnemy.y = 0;
+  const edgeHp = edgeEnemy.hp;
+  game['weapons'].update(game.player, game['waves'].enemies.items, 1 / 60);
+  const critRoll = vi.spyOn(Math, 'random').mockReturnValue(luckBeforeClaw + .03);
+  try {
+    game['combat'](1 / 60);
+  } finally {
+    critRoll.mockRestore();
+  }
+  expect(edgeHp - edgeEnemy.hp).toBeCloseTo(15);
 });

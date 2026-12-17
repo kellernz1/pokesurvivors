@@ -37,6 +37,26 @@
   outline-offset: 2px;
 }
 .panel .card[data-gamepad-focus]:focus { outline-offset: -3px; }
+.world-interaction {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  translate: -50% 0;
+  padding: 6px 11px;
+  border: 2px solid #214760;
+  border-radius: 5px;
+  background: #fff2bb;
+  color: #173552;
+  font: 800 13px/1.2 "Trebuchet MS", sans-serif;
+  text-shadow: none;
+  box-shadow: 0 2px #173552;
+}
+.world-interaction:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
+.world-interaction::after { content: "E / A"; padding: 3px 5px; border-radius: 3px; background: #254c70; color: #fff5d4; }
+.hud[inert] .world-interaction { display: none; }
+@media (max-width: 640px) {
+  .world-interaction { left: auto; right: 8px; bottom: 126px; translate: none; }
+}
 .panel :is(.back-button, .actions button) {
   border: 2px solid var(--frame);
   border-radius: 5px;

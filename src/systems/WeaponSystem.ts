@@ -156,7 +156,9 @@ export class WeaponSystem {
       case 'pulse':
       case 'melee':
       case 'whip': {
-        const reach = def.behavior === 'whip' ? 62 : def.behavior === 'pulse' ? 60 : 45;
+        const reach = def.pulse
+          ? def.pulse.radius * Math.sqrt(1 + (slot.level - 1) * def.pulse.areaPerLevel)
+          : def.behavior === 'whip' ? 62 : def.behavior === 'pulse' ? 60 : 45;
         const shot = this.spawn(player.x, player.y, 0, 0, damage, def, color, reach * area, .16 * stats.durationMult, 50);
         if (shot) shot.angle = angle;
         return 0;
