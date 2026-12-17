@@ -2,11 +2,21 @@ import { expect, it } from 'vitest';
 import { Player } from '../src/entities/Player';
 import { Enemy } from '../src/entities/Enemy';
 import { ICE_SHARD_ORBIT_SECONDS, WeaponSystem } from '../src/systems/WeaponSystem';
+import { WEAPONS } from '../src/data/weapons';
 
 const step = 1 / 60;
 const target = new Enemy();
 target.active = true;
 target.x = 110;
+
+it('allows upgrades to equipped moves at capacity and respects the expanded loadout', () => {
+  const weapons = new WeaponSystem();
+  for (const move of WEAPONS.slice(0, 3)) expect(weapons.add(move.id)).toBe(true);
+  expect(weapons.add(WEAPONS[3]!.id)).toBe(false);
+  expect(weapons.add(WEAPONS[0]!.id)).toBe(true);
+  for (const move of WEAPONS.slice(3, 6)) expect(weapons.add(move.id, 0, 6)).toBe(true);
+  expect(weapons.add(WEAPONS[6]!.id, 0, 6)).toBe(false);
+});
 
 it('faz duas órbitas completas antes de descontar a recarga de Ice Shard', () => {
   const weapons = new WeaponSystem();

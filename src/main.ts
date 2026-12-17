@@ -14,7 +14,7 @@ byKey.set('item-exp-candy', {
   ...PokeApiService.itemRequest('exp-candy', 'Exp. Candy'),
   url: 'https://raw.githubusercontent.com/msikma/pokesprite/master/items/exp-candy/xs.png',
 });
-for (const [slug, label] of [['big-nugget', STRINGS.coins], ['coin-case', STRINGS.mart], ['poke-radar', STRINGS.pokedex], ['dowsing-machine', STRINGS.options], ['muscle-band', 'Muscle Band'], ['star-piece', 'Star Piece'], ['revive', 'Revive']] as const) {
+for (const [slug, label] of [['big-nugget', STRINGS.coins], ['coin-case', STRINGS.mart], ['poke-radar', STRINGS.pokedex], ['dowsing-machine', STRINGS.options], ['muscle-band', 'Muscle Band'], ['star-piece', 'Star Piece'], ['revive', 'Revive'], ['great-ball', 'Great Ball']] as const) {
   const request = PokeApiService.itemRequest(slug, label);
   byKey.set(request.key, request);
 }

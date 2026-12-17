@@ -2,7 +2,8 @@ import type { EnemyDefinition } from '../data/enemies';
 export class Enemy { active=false;x=0;y=0;radius=14;hp=1;maxHp=1;speed=50;baseSpeed=50;attack=5;definitionId=19;shiny=false;boss=false;age=0;flash=0;statusTimer=0;statusSlow=1;eventTimer=0;teleportTimer=0;
   shotCooldown = 0;
   attackPattern = 0;
-  spawn(definition:EnemyDefinition,x:number,y:number,hp:number,attack:number,shiny:boolean):void{this.active=true;this.x=x;this.y=y;this.radius=definition.radius;this.hp=hp*(shiny?3:1);this.maxHp=this.hp;this.speed=definition.speed;this.baseSpeed=definition.speed;this.attack=attack;this.definitionId=definition.id;this.shiny=shiny;this.boss=definition.boss===true;this.age=0;this.flash=0;this.statusTimer=0;this.statusSlow=1;this.eventTimer=0;this.teleportTimer=0;this.attackPattern=0;this.shotCooldown=1.2+(Math.abs(x)+Math.abs(y))%1.4;}
+  captureTarget = false;
+  spawn(definition:EnemyDefinition,x:number,y:number,hp:number,attack:number,shiny:boolean):void{this.active=true;this.x=x;this.y=y;this.radius=definition.radius;this.hp=hp*(shiny?3:1);this.maxHp=this.hp;this.speed=definition.speed;this.baseSpeed=definition.speed;this.attack=attack;this.definitionId=definition.id;this.shiny=shiny;this.boss=definition.boss===true;this.age=0;this.flash=0;this.statusTimer=0;this.statusSlow=1;this.eventTimer=0;this.teleportTimer=0;this.attackPattern=0;this.captureTarget=false;this.shotCooldown=1.2+(Math.abs(x)+Math.abs(y))%1.4;}
   update(px: number, py: number, dt: number, playerSpeed = 110): void {
     this.age += dt;
     this.flash = Math.max(0, this.flash - dt);

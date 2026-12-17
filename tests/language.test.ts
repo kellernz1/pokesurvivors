@@ -3,7 +3,8 @@ import { PokeApiService } from '../src/api/PokeApiService';
 import { Game } from '../src/core/Game';
 import { PASSIVES } from '../src/data/passives';
 import { MAX_MOVE_LEVEL, WEAPONS } from '../src/data/weapons';
-import { MAX_ITEM_SLOTS, MAX_WEAPON_SLOTS } from '../src/types';
+import { BASE_ITEM_SLOTS, BASE_WEAPON_SLOTS } from '../src/types';
+import { dailyMissions } from '../src/data/dailyMissions';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,6 +25,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     constructor(private readonly id: string) { super(); }
     value = '';
     checked = false;
+    dataset: { buy?: string } = {};
     innerHTML = '';
     style = {};
     focus(): void { /* Focus does not require a browser in this test. */ }
@@ -35,21 +37,37 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     }
   }
   const controls = new Map<string, Control>();
+  const shopControls = new Map<string, Control>();
+  const rewardControls: Control[] = [];
   let markup = '';
   const ui = {
     get innerHTML() { return markup; },
     set innerHTML(value: string) {
       markup = value;
       controls.clear();
+      shopControls.clear();
+      rewardControls.length = 0;
       for (const [, id] of value.matchAll(/id="([^"]+)"/g)) {
         if (id) controls.set(id, new Control(id));
+      }
+      for (const [, id] of value.matchAll(/<button data-buy="([^"]+)"/g)) {
+        if (!id) continue;
+        const control = new Control(id);
+        control.dataset.buy = id;
+        shopControls.set(id, control);
+      }
+      for (const [, index] of value.matchAll(/<button data-choice="([^"]+)"/g)) {
+        if (index !== undefined) rewardControls.push(new Control(index));
       }
     },
     insertAdjacentHTML(_position: string, value: string) {
       this.innerHTML += value;
     },
     querySelector: (selector: string) => controls.get(selector.slice(1)) ?? null,
-    querySelectorAll: () => [],
+    querySelectorAll: (selector: string) => {
+      if (selector === '[data-buy]') return [...shopControls.values()];
+      return selector === '[data-choice]' ? rewardControls : [];
+    },
   };
   const createGame = () => {
     const api = new PokeApiService();
@@ -111,7 +129,7 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game.audio.muted = true;
   game.start();
   const build = controls.get('slots')!.innerHTML;
-  expect(build.match(/class="empty-slot"/g)).toHaveLength(11);
+  expect(build.match(/class="empty-slot"/g)).toHaveLength(6);
   expect(build).not.toContain('CURRENT BUILD');
   expect(build).toContain('title="Razor Leaf"');
   expect(build).toContain('src="type-grass"');
@@ -187,9 +205,9 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   expect(game.state).toBe('LEVEL_UP');
 
   game['weapons'].slots.length = 0;
-  for (const move of WEAPONS.slice(0, MAX_WEAPON_SLOTS)) game['weapons'].add(move.id);
+  for (const move of WEAPONS.slice(0, BASE_WEAPON_SLOTS)) game['weapons'].add(move.id);
   for (const slot of game['weapons'].slots) slot.level = MAX_MOVE_LEVEL;
-  game['passives'] = [PASSIVES.find(item => item.id === 'magnet')!, ...PASSIVES.slice(0, MAX_ITEM_SLOTS - 1)]
+  game['passives'] = [PASSIVES.find(item => item.id === 'magnet')!, ...PASSIVES.slice(0, BASE_ITEM_SLOTS - 1)]
     .map(item => ({ id: item.id, level: item.maxLevel }));
   const choices = game['makeChoices']();
   expect(choices.map(choice => choice.id)).toEqual(['berry', 'magnet']);
@@ -200,4 +218,80 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game['selectChoice'](magnetChoice, false);
   expect(game['pickups'].items.find(item => item.active && item.kind === 'xp')?.magnetized).toBe(true);
   expect(game.state).toBe('PLAYING');
+
+  game.save.data.coins = 10000;
+  game['showMart']();
+  for (const [id, cap] of [['reward-slot', 1], ['move-slot', 3], ['item-slot', 3]] as const) {
+    for (let i = 0; i <= cap; i++) shopControls.get(id)!.dispatchEvent(new Event('click'));
+    expect(game.save.data.upgrades[id]).toBe(cap);
+  }
+  expect(game.save.data.coins).toBe(5530);
+  expect(createGame().save.data.upgrades).toMatchObject({ 'reward-slot': 1, 'move-slot': 3, 'item-slot': 3 });
+  game.start();
+  expect(controls.get('slots')!.innerHTML.match(/class="empty-slot"/g)).toHaveLength(12);
+  game.debug(4);
+  expect(markup.match(/data-choice="/g)).toHaveLength(4);
+  game.start();
+  game['openChest']();
+  expect(markup.match(/data-choice="/g)).toHaveLength(3);
+  expect(markup).not.toContain('reroll-choice');
+
+  game.start();
+  expect(game['rerolls']).toBe(1);
+  expect(game['banishes']).toBe(1);
+  game.debug(4);
+  const pending = game['pendingLevels'];
+  controls.get('reroll-choice')!.dispatchEvent(new Event('click'));
+  expect(game['rerolls']).toBe(0);
+  expect(game['pendingLevels']).toBe(pending);
+  controls.get('banish-choice')!.dispatchEvent(new Event('click'));
+  rewardControls[0]!.dispatchEvent(new Event('click'));
+  expect(game['banishes']).toBe(0);
+  expect(game['bannedUpgrades'].size).toBe(1);
+  expect(game['availableUpgrades']().some(choice => game['bannedUpgrades'].has(choice.id))).toBe(false);
+  expect(game['pendingLevels']).toBe(pending);
+  rewardControls[0]!.dispatchEvent(new Event('click'));
+  expect(game.state).toBe('PLAYING');
+
+  Object.assign(game.save.data.upgrades, { reroll: 2, banish: 3 });
+  const captureRoll = vi.spyOn(Math, 'random').mockReturnValueOnce(.01).mockReturnValueOnce(0).mockReturnValueOnce(0);
+  try {
+    game.start();
+  } finally {
+    captureRoll.mockRestore();
+  }
+  expect(game['rerolls']).toBe(3);
+  expect(game['banishes']).toBe(4);
+  expect(game['bannedUpgrades'].size).toBe(0);
+  game['time'] = 359;
+  game['spawnCaptureEncounter']();
+  expect(game['waves'].enemies.items.some(enemy => enemy.active && enemy.captureTarget)).toBe(false);
+  game['time'] = 360;
+  game['spawnCaptureEncounter']();
+  const target = game['waves'].enemies.items.find(enemy => enemy.active && enemy.captureTarget)!;
+  expect(target.definitionId).toBe(16);
+  expect(game.save.data.unlockedStarters).not.toContain('pidgey');
+  game['killEnemy'](target);
+  const ball = game['capturePickups'].items.find(item => item.active)!;
+  game.player.x = ball.x;
+  game.player.y = ball.y;
+  game['updatePickups'](1 / 60, game['capturePickups'].items);
+  expect(createGame().save.data.unlockedStarters).toContain('pidgey');
+  game['time'] = 601;
+  game['spawnCaptureEncounter']();
+  expect(game['waves'].enemies.items.some(enemy => enemy.active && enemy.captureTarget)).toBe(false);
+  game['showPokedex']();
+  expect(markup).toContain('class="dex-capture-status">Capturado');
+  game['showStarterSelection']('Kanto');
+  expect(markup.match(/data-starter="pidgey"[^>]+/u)?.[0]).not.toContain('disabled');
+
+  game.showMenu();
+  const mission = dailyMissions(game.save.dailyProgress().day)[0];
+  game.save.recordDaily(mission.id, mission.target);
+  const beforeClaim = game.save.data.coins;
+  controls.get('daily')!.dispatchEvent(new Event('click'));
+  controls.get(`daily-${mission.id}-claim`)!.dispatchEvent(new Event('click'));
+  controls.get(`daily-${mission.id}-claim`)!.dispatchEvent(new Event('click'));
+  expect(game.save.data.coins).toBe(beforeClaim + mission.reward);
+  expect(markup).toContain('Resgatado');
 });

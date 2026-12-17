@@ -3,7 +3,7 @@ import { MAX_MOVE_LEVEL, MOVE_DAMAGE_PER_LEVEL, WEAPONS, type WeaponDefinition }
 import { Projectile } from '../entities/Projectile';
 import type { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
-import { MAX_WEAPON_SLOTS } from '../types';
+import { BASE_WEAPON_SLOTS } from '../types';
 
 export interface WeaponSlot { id: string; level: number; evolved: boolean; cooldown: number; activeTime: number; tierDamage: number }
 const COLORS: Record<string, string> = { normal: '#f5f5dc', fire: '#fb572f', water: '#39a9ff', electric: '#fde047', grass: '#67c94b', ice: '#8ee7f5', flying: '#b6a4ef', rock: '#b69e54', ghost: '#8b62a8', psychic: '#f5578e', ground: '#d6b45d' };
@@ -18,7 +18,7 @@ export class WeaponSystem {
   readonly projectiles = new Pool<Projectile>(300, () => new Projectile());
   readonly slots: WeaponSlot[] = [];
 
-  add(id: string, tierDamage = 0): boolean {
+  add(id: string, tierDamage = 0, slotLimit = BASE_WEAPON_SLOTS): boolean {
     const current = this.slots.find(slot => slot.id === id);
     if (current) {
       if (current.level >= MAX_MOVE_LEVEL) return false;
@@ -26,7 +26,7 @@ export class WeaponSystem {
       current.tierDamage += tierDamage;
       return true;
     }
-    if (this.slots.length >= MAX_WEAPON_SLOTS) return false;
+    if (this.slots.length >= slotLimit) return false;
     this.slots.push({ id, level: 1, evolved: false, cooldown: 0, activeTime: 0, tierDamage });
     return true;
   }

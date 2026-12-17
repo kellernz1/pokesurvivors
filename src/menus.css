@@ -896,6 +896,46 @@
   background: transparent;
   line-height: 1.3;
 }
+.choice-modal .reward-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  margin: 8px 0 0;
+}
+.reward-tools button, .daily-payment button {
+  min-height: 38px;
+  padding: 5px 10px;
+  border: 2px solid var(--frame);
+  border-radius: 4px;
+  background: var(--tile);
+  color: var(--navy);
+}
+.reward-tools button[aria-pressed="true"] { border-color: var(--red-tab); background: #ffedac; }
+.reward-tools button b { margin-left: 4px; }
+.dex-capture-status { color: #28634d; font-weight: bold; }
+.daily-screen .screen-header { grid-template-columns: auto minmax(0, 1fr) auto; }
+.daily-screen .screen-header .mart-heading { min-width: 0; }
+.daily-list { display: grid; gap: 8px; }
+.daily-mission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-left: 4px solid #407e66;
+  border-radius: 5px;
+  background: var(--tile);
+}
+.daily-objective { display: grid; gap: 4px; text-align: left; }
+.daily-objective progress { width: min(38vw, 180px); height: 9px; accent-color: #407e66; }
+.daily-payment { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 540px) {
+  .daily-screen .screen-header { grid-template-columns: auto minmax(0, 1fr); }
+  .panel.daily-screen .screen-header > .wallet { grid-column: 2; justify-self: end; }
+  .daily-payment { flex-direction: column; align-items: end; }
+}
 .panel.pause-screen {
   width: min(94vw, 606px);
   padding: clamp(13px, 3vw, 22px);

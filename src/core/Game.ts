@@ -1,8 +1,9 @@
 import { Camera } from './Camera'; import { Input } from './Input'; import { AudioSynthesizer } from './AudioSynthesizer'; import { normalizeRenderResolution, SaveManager } from './SaveManager'; import { SpatialGrid } from './SpatialGrid'; import { Pool } from './Pool';
 import { LANGUAGES, normalizeLanguage, translate } from '../data/language';
 import { Player } from '../entities/Player'; import { Pickup,type PickupKind } from '../entities/Pickup'; import { WorldRenderer } from '../graphics/WorldRenderer'; import { SpriteRenderer } from '../graphics/SpriteRenderer'; import { SkillRenderer } from '../graphics/SkillRenderer'; import { STRINGS } from '../data/strings';
-import { STARTERS,evolutionStageForLevel,type StarterDefinition } from '../data/starters'; import { MAX_MOVE_LEVEL, WEAPONS } from '../data/weapons'; import { PASSIVES,type PassiveDefinition } from '../data/passives'; import { SHOP_UPGRADES,shopCost } from '../data/shop'; import { enemyById,ENEMIES } from '../data/enemies';
-import { WeaponSystem } from '../systems/WeaponSystem'; import { WaveDirector } from '../systems/WaveDirector'; import { ParticleSystem } from '../systems/ParticleSystem'; import { calculateDamage,contactDamage } from '../systems/CombatSystem'; import { gainExperience, RARE_CANDY_DROP_CHANCE, xpToNext } from '../systems/Progression'; import { PokeApiService } from '../api/PokeApiService'; import type { Enemy } from '../entities/Enemy'; import { MAX_ITEM_SLOTS, MAX_WEAPON_SLOTS, type GameState } from '../types';
+import { CAPTURE_STARTERS,STARTERS,evolutionStageForLevel,rollCaptureEncounter,type CaptureEncounter,type StarterDefinition } from '../data/starters'; import { MAX_MOVE_LEVEL, WEAPONS } from '../data/weapons'; import { PASSIVES,type PassiveDefinition } from '../data/passives'; import { BASE_REWARD_CHOICES, getRunCapacity, SHOP_UPGRADES, shopCost, shopLevel } from '../data/shop'; import { enemyById,ENEMIES } from '../data/enemies';
+import { dailyMissions } from '../data/dailyMissions';
+import { WeaponSystem } from '../systems/WeaponSystem'; import { WaveDirector } from '../systems/WaveDirector'; import { ParticleSystem } from '../systems/ParticleSystem'; import { calculateDamage,contactDamage } from '../systems/CombatSystem'; import { gainExperience, RARE_CANDY_DROP_CHANCE, xpToNext } from '../systems/Progression'; import { PokeApiService } from '../api/PokeApiService'; import type { Enemy } from '../entities/Enemy'; import { type GameState } from '../types';
 import { gameLogoMarkup } from '../ui/GameLogo';
 import { menuIcon } from '../ui/MenuIcons';
 import { focusGamepadMenu, stepGamepadSelect } from '../ui/GamepadNavigation';
@@ -19,9 +20,13 @@ interface PassiveSlot {id:string;level:number}
 interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve'|'consumable';tier?:UpgradeTier}
 const GOLD_DROP_CHANCE = .09;
 const MAGNET_DROP_CHANCE = .004;
+const PICKUP_SPRITES: Record<PickupKind, string> = {
+  xp: 'exp-candy', 'rare-candy': 'rare-candy', berry: 'oran-berry', gold: 'big-nugget',
+  chest: 'poke-ball', magnet: 'magnet', capture: 'great-ball',
+};
 const HURT_SECONDS = .28;
 const MAX_ENEMY_RADIUS = Math.max(...ENEMIES.map(enemy => enemy.radius));
-const STARTER_ROLES:Record<string,{role:string;accent:string;sprite:string}>={bulbasaur:{role:'Guardião da Floresta',accent:'#64d96b',sprite:'miracle-seed'},charmander:{role:'Ataque Incandescente',accent:'#ff7459',sprite:'charcoal'},squirtle:{role:'Defensor da Maré',accent:'#59b9ff',sprite:'mystic-water'},pikachu:{role:'Velocidade Elétrica',accent:'#ffd84a',sprite:'magnet'}};
+const STARTER_ROLES:Record<string,{role:string;accent:string;sprite:string}>={bulbasaur:{role:'Guardião da Floresta',accent:'#64d96b',sprite:'miracle-seed'},charmander:{role:'Ataque Incandescente',accent:'#ff7459',sprite:'charcoal'},squirtle:{role:'Defensor da Maré',accent:'#59b9ff',sprite:'mystic-water'},pikachu:{role:'Velocidade Elétrica',accent:'#ffd84a',sprite:'magnet'},pidgey:{role:'Vento Favorável',accent:'#d2a85f',sprite:'pretty-wing'},oddish:{role:'Raízes',accent:'#7bb781',sprite:'miracle-seed'},gastly:{role:'Dreno',accent:'#a78cdb',sprite:'spell-tag'}};
 const TYPE_UI:Record<string,{color:string;icon:string}>={normal:{color:'#b8b6aa',icon:'✦'},fire:{color:'#ff6b45',icon:'♨'},water:{color:'#55b7ff',icon:'◉'},electric:{color:'#ffd84a',icon:'ϟ'},grass:{color:'#69d36f',icon:'❧'},ice:{color:'#80e3e8',icon:'❄'},flying:{color:'#b6a8ff',icon:'〰'},rock:{color:'#c6ac65',icon:'◆'},ground:{color:'#d9b768',icon:'⬟'},ghost:{color:'#9c79d8',icon:'◈'},psychic:{color:'#ff719d',icon:'◎'}};
 const MOVE_TYPE_LABELS: Readonly<Record<string, string>> = {
   normal: 'Normal', fire: 'Fogo', water: 'Água', electric: 'Elétrico', grass: 'Planta',
@@ -48,7 +53,15 @@ export class Game {
   private evolution?: { previousId: number; previousStage: number; remaining: number };
   private pendingRareCandy = false;
   private gamepadNavigation = false;
-  constructor(readonly canvas:HTMLCanvasElement,readonly ui:HTMLElement,readonly api:PokeApiService){this.input=new Input(canvas);this.save=new SaveManager(typeof localStorage==='undefined'?undefined:localStorage);this.applyLanguage();this.audio.muted=this.save.data.options.muted;this.resize();addEventListener('resize',()=>this.resize());addEventListener('keydown',event=>{if(event.code==='Digit1'||event.code==='Digit2'||event.code==='Digit3'){const index=Number(event.code.slice(-1))-1;this.ui.querySelectorAll<HTMLButtonElement>('[data-choice]')[index]?.click();}});}
+  private runCapacity = getRunCapacity({});
+  private rerolls = 1;
+  private banishes = 1;
+  private readonly bannedUpgrades = new Set<string>();
+  private readonly capturePickups = new Pool<Pickup>(1, () => new Pickup());
+  private captureEncounter?: CaptureEncounter;
+  private dailySeconds = 0;
+  private dailySaveSeconds = 0;
+  constructor(readonly canvas:HTMLCanvasElement,readonly ui:HTMLElement,readonly api:PokeApiService){this.input=new Input(canvas);this.save=new SaveManager(typeof localStorage==='undefined'?undefined:localStorage);this.applyLanguage();this.audio.muted=this.save.data.options.muted;this.resize();addEventListener('resize',()=>this.resize());addEventListener('pagehide',()=>this.save.flushDaily());addEventListener('keydown',event=>{if(!event.repeat&&/^Digit[1-4]$/.test(event.code)){const index=Number(event.code.slice(-1))-1;this.ui.querySelectorAll<HTMLButtonElement>('[data-choice]')[index]?.click();}});}
 
   t(value: string): string {
     return translate(this.save.data.options.language, value);
@@ -59,6 +72,7 @@ export class Game {
     this.canvas.setAttribute('aria-label', this.t('Campo de batalha do PokéSurvivors'));
   }
   showMenu(): void {
+    this.save.flushDaily();
     this.camera.clearShake();
     this.bossAttacks.clear();
     this.banner = 0;
@@ -66,6 +80,7 @@ export class Game {
     const shortcuts = [
       { id: 'mart', label: STRINGS.mart, hint: 'Melhorias permanentes', sprite: 'coin-case', open: () => this.showMart() },
       { id: 'dex', label: STRINGS.pokedex, hint: 'Registro de espécies', sprite: 'poke-radar', open: () => this.showPokedex() },
+      { id: 'daily', label: 'Missões diárias', hint: 'Ganhe Pokédollars', sprite: 'star-piece', open: () => this.showDailyMissions() },
       { id: 'options', label: STRINGS.options, hint: 'Áudio e acessibilidade', sprite: 'dowsing-machine', open: () => this.showOptions() },
     ];
     this.ui.innerHTML = `<main class="panel home-menu">
@@ -141,7 +156,7 @@ export class Game {
         <span class="starter-copy">
           <small class="starter-role"><img src="${this.api.uiSprite(`item-${visual.sprite}`)}" alt="">${this.t(visual.role)}</small>
           <strong>${starter.name}</strong>
-          <em>${unlocked ? this.t(starter.ability) : this.t(STRINGS.locked)}</em>
+          <em>${unlocked ? this.t(starter.ability) : this.t(starter.unlock === 'capture' ? 'Capture este Pokémon na Rota de Kanto' : STRINGS.locked)}</em>
           ${unlocked ? `<span class="evolution-level">${this.t('Evolui no nível')} ${evolutionLevels}</span>` : ''}
         </span>
         <span class="starter-play">${unlocked ? this.t(STRINGS.play).toUpperCase() : this.t('BLOQUEADO')}</span>
@@ -173,17 +188,28 @@ export class Game {
     const starter = this.selectedStarter;
     this.player = new Player(starter.line[0]!.id, starter.hp, starter.speed);
     if (starter.id === 'squirtle') this.player.stats.armor = 1;
+    if (starter.id === 'pidgey') this.player.stats.xpMult += .08;
+    if (starter.id === 'oddish') this.player.stats.pickupRadius *= 1.2;
+    if (starter.id === 'gastly') this.player.stats.lifeSteal += .02;
     this.player.hasBlaze = starter.id === 'charmander';
     if (this.player.hasBlaze) this.player.stats.regen = 0;
     this.applyShop();
+    this.runCapacity = getRunCapacity(this.save.data.upgrades);
+    this.rerolls = 1 + this.rewardChargeUpgrade('reroll');
+    this.banishes = 1 + this.rewardChargeUpgrade('banish');
+    this.bannedUpgrades.clear();
     this.weapons.slots.length = 0;
     this.weapons.projectiles.clear();
     this.enemyShots.projectiles.clear();
     this.bossAttacks.clear();
-    this.weapons.add(starter.weaponId);
+    this.weapons.add(starter.weaponId, 0, this.runCapacity.moves);
     this.passives = [];
     this.waves.reset();
     this.pickups.clear();
+    this.capturePickups.clear();
+    this.captureEncounter = rollCaptureEncounter(this.save.data.unlockedStarters);
+    this.dailySeconds = 0;
+    this.dailySaveSeconds = 0;
     this.particles.pool.clear();
     this.time = 0;
     this.banner = 0;
@@ -240,7 +266,7 @@ export class Game {
 
     const menu = this.gamepadMenu();
     if (action === 'back') {
-      const back = menu.querySelector<HTMLButtonElement>('#back, #menu');
+      const back = menu.querySelector<HTMLButtonElement>('#back, #menu, #banish-choice[aria-pressed="true"]');
       if (back) back.click();
       else if (this.state === 'PAUSED') this.togglePause();
     } else if (action === 'confirm') {
@@ -284,6 +310,15 @@ export class Game {
       return;
     }
     this.time += dt;
+    this.dailySeconds += dt;
+    if (this.dailySeconds >= 1) {
+      this.dailySeconds -= 1;
+      this.save.recordDaily('survival', 1);
+      if (++this.dailySaveSeconds >= 10) {
+        this.dailySaveSeconds = 0;
+        this.save.flushDaily();
+      }
+    }
     if (this.time >= 600 && !this.save.data.unlockedStarters.includes('pikachu')) {
       this.save.data.unlockedStarters.push('pikachu');
       this.save.save();
@@ -296,6 +331,7 @@ export class Game {
       this.audio.play('boss');
       if (boss) this.boss = boss;
     }, this.player.stats.moveSpeed);
+    this.spawnCaptureEncounter();
     this.weapons.update(this.player, this.waves.enemies.items, dt);
     this.combat(dt);
     if (this.state !== 'PLAYING') return;
@@ -307,9 +343,30 @@ export class Game {
     if (this.state !== 'PLAYING') return;
     this.bossAttacks.update(this.waves.enemies.items, this.player, dt, hitPlayer);
     if (this.state !== 'PLAYING') return;
-    this.updatePickups(dt);
+    this.updatePickups(dt, this.capturePickups.items);
+    if (!this.evolution && this.state === 'PLAYING') this.updatePickups(dt, this.pickups.items);
     this.particles.update(dt);
     this.updateHud();
+  }
+  private rewardChargeUpgrade(id: 'reroll' | 'banish'): number {
+    const upgrade = SHOP_UPGRADES.find(item => item.id === id)!;
+    return shopLevel(upgrade, this.save.data.upgrades[id]);
+  }
+
+  private spawnCaptureEncounter(): void {
+    const encounter = this.captureEncounter;
+    if (!encounter || this.time < encounter.at) return;
+    const target = encounter.starter;
+    const enemy = this.waves.spawn(target.line[0]!.id, this.player.x, this.player.y, this.time);
+    if (!enemy) return;
+    const angle = this.waves.random.range(0, 2 * Math.PI);
+    enemy.x = this.player.x + Math.cos(angle) * 200;
+    enemy.y = this.player.y + Math.sin(angle) * 200;
+    enemy.hp *= 2;
+    enemy.maxHp = enemy.hp;
+    enemy.captureTarget = true;
+    this.captureEncounter = undefined;
+    this.showBanner(`${this.t('Alvo de captura')} · ${target.name}`);
   }
   private combat(dt: number): void {
     const enemies = this.waves.enemies.items;
@@ -420,7 +477,30 @@ export class Game {
     if (player.hp <= 0) this.handleDeath();
     return damage;
   }
-  private killEnemy(enemy:Enemy):void{enemy.active=false;if(enemy.boss)this.bossAttacks.cancel(enemy);this.player.kills++;const def=enemyById(enemy.definitionId);this.particles.burst(enemy.x,enemy.y,enemy.shiny?'#fde047':'#fff',8);this.spawnPickup(enemy.x,enemy.y,'xp',def.xp);if(Math.random()<RARE_CANDY_DROP_CHANCE)this.spawnPickup(enemy.x-12,enemy.y,'rare-candy',1);if(Math.random()<GOLD_DROP_CHANCE)this.spawnPickup(enemy.x+8,enemy.y,'gold',1);if(enemy.shiny||enemy.boss)this.spawnPickup(enemy.x,enemy.y-8,'chest',enemy.boss?3:1);if(Math.random()<MAGNET_DROP_CHANCE)this.spawnPickup(enemy.x+13,enemy.y-10,'magnet',1);if(Math.random()<.006)this.spawnPickup(enemy.x,enemy.y,'berry',20);const dex=this.save.data.pokedex[String(def.id)]??{seen:true,kills:0,bestTime:0};dex.seen=true;dex.kills++;dex.bestTime=Math.max(dex.bestTime,this.time);this.save.data.pokedex[String(def.id)]=dex;if(enemy===this.boss){this.boss=undefined;if(enemy.definitionId===150)this.finish(true);}}
+  private killEnemy(enemy: Enemy): void {
+    enemy.active = false;
+    if (enemy.boss) this.bossAttacks.cancel(enemy);
+    this.player.kills++;
+    this.save.recordDaily('defeats', 1);
+    const def = enemyById(enemy.definitionId);
+    this.particles.burst(enemy.x, enemy.y, enemy.shiny ? '#fde047' : '#fff', 8);
+    this.spawnPickup(enemy.x, enemy.y, 'xp', def.xp);
+    if (enemy.captureTarget) this.capturePickups.acquire()?.spawn(enemy.x, enemy.y - 12, 'capture', def.id);
+    if (Math.random() < RARE_CANDY_DROP_CHANCE) this.spawnPickup(enemy.x - 12, enemy.y, 'rare-candy', 1);
+    if (Math.random() < GOLD_DROP_CHANCE) this.spawnPickup(enemy.x + 8, enemy.y, 'gold', 1);
+    if (enemy.shiny || enemy.boss) this.spawnPickup(enemy.x, enemy.y - 8, 'chest', enemy.boss ? 3 : 1);
+    if (Math.random() < MAGNET_DROP_CHANCE) this.spawnPickup(enemy.x + 13, enemy.y - 10, 'magnet', 1);
+    if (Math.random() < .006) this.spawnPickup(enemy.x, enemy.y, 'berry', 20);
+    const dex = this.save.data.pokedex[String(def.id)] ?? { seen: true, kills: 0, bestTime: 0 };
+    dex.seen = true;
+    dex.kills++;
+    dex.bestTime = Math.max(dex.bestTime, this.time);
+    this.save.data.pokedex[String(def.id)] = dex;
+    if (enemy === this.boss) {
+      this.boss = undefined;
+      if (enemy.definitionId === 150) this.finish(true);
+    }
+  }
   private spawnPickup(x: number, y: number, kind: PickupKind, value: number): void {
     let pickup = this.pickups.acquire();
     if (!pickup && kind === 'magnet') {
@@ -436,7 +516,7 @@ export class Game {
       if (xp) xp.value += value;
     }
   }
-  private updatePickups(dt:number):void{const items=this.pickups.items;for(let i=0;i<items.length;i++){const pickup=items[i]!;if(!pickup.active)continue;pickup.update(this.player.x,this.player.y,this.player.stats.pickupRadius,dt);if((pickup.x-this.player.x)**2+(pickup.y-this.player.y)**2<(pickup.radius+this.player.radius)**2){pickup.active=false;this.collect(pickup);if(this.state!=='PLAYING'||this.evolution)break;}}}
+  private updatePickups(dt:number,items:readonly Pickup[]):void{for(let i=0;i<items.length;i++){const pickup=items[i]!;if(!pickup.active)continue;pickup.update(this.player.x,this.player.y,this.player.stats.pickupRadius,dt);if((pickup.x-this.player.x)**2+(pickup.y-this.player.y)**2<(pickup.radius+this.player.radius)**2){pickup.active=false;this.collect(pickup);if(this.state!=='PLAYING'||this.evolution)break;}}}
   private collect(pickup: Pickup): void {
     this.audio.play('pickup');
     if (pickup.kind === 'xp' || pickup.kind === 'rare-candy') {
@@ -446,6 +526,7 @@ export class Game {
       this.player.level = progress.level;
       this.player.xp = progress.xp;
       if (levelsGained > 0) {
+        this.save.recordDaily('levels', levelsGained);
         this.pendingLevels += levelsGained;
         this.pendingRareCandy = reward === 'rare-candy';
         this.checkEvolution();
@@ -460,6 +541,12 @@ export class Game {
       this.player.heal(pickup.value);
     } else if (pickup.kind === 'magnet') {
       this.activateMagnet();
+    } else if (pickup.kind === 'capture') {
+      const target = CAPTURE_STARTERS.find(starter => starter.line[0]!.id === pickup.value);
+      if (!target || this.save.data.unlockedStarters.includes(target.id)) return;
+      this.save.data.unlockedStarters.push(target.id);
+      this.save.save();
+      this.showBanner(`${target.name} · ${this.t('Capturado!')}`);
     } else {
       this.openChest();
     }
@@ -476,7 +563,7 @@ export class Game {
     this.pendingRareCandy = false;
     this.state = 'LEVEL_UP';
     this.audio.play('level');
-    this.showChoices(this.t(STRINGS.levelUp), this.makeChoices(), false, rareCandy);
+    this.showChoices(this.t(STRINGS.levelUp), this.makeChoices(this.runCapacity.rewards), false, rareCandy);
   }
   private openChest(): void {
     if (this.state !== 'PLAYING') return;
@@ -491,57 +578,102 @@ export class Game {
     const description = def.id === 'psybeam' ? `${base} · ${this.t('Perfuração')} +99` : base;
     this.showChoices('Poké Ball!', [{ id: `evolve:${evolution.id}`, name: this.t(def.evolvedName), description, kind: 'evolve' }], true);
   }
-  private makeChoices(): Choice[] {
-    const moves: Choice[] = [];
-    const items: Choice[] = [];
-    const hasWeaponSlot = this.weapons.slots.length < MAX_WEAPON_SLOTS;
-    const hasItemSlot = this.passives.length < MAX_ITEM_SLOTS;
+  private availableUpgrades(): Choice[] {
+    const choices: Choice[] = [];
+    const hasWeaponSlot = this.weapons.slots.length < this.runCapacity.moves;
+    const hasItemSlot = this.passives.length < this.runCapacity.items;
     const usableTypes = new Set(hasWeaponSlot
       ? WEAPONS.map(move => move.type)
       : WEAPONS.filter(move => this.weapons.slots.some(slot => slot.id === move.id)).map(move => move.type));
     for (const def of WEAPONS) {
+      if (this.bannedUpgrades.has(def.id)) continue;
       const slot = this.weapons.slots.find(item => item.id === def.id);
       if (slot ? slot.level >= MAX_MOVE_LEVEL : !hasWeaponSlot) continue;
       let description = this.t(slot ? '+20% de dano base' : 'Novo golpe');
       if (slot && def.id === 'psybeam') description += ` · ${this.t('Perfuração')} +1`;
-      moves.push({ id: def.id, name: this.t(def.name), description, kind: 'weapon' });
+      choices.push({ id: def.id, name: this.t(def.name), description, kind: 'weapon' });
     }
     for (const def of PASSIVES) {
+      if (this.bannedUpgrades.has(def.id)) continue;
       const slot = this.passives.find(item => item.id === def.id);
       if (slot ? slot.level >= def.maxLevel : !hasItemSlot) continue;
       if (def.stat === 'typeDamage' && !usableTypes.has(def.type)) continue;
       const description = def.stat === 'typeDamage'
         ? this.t('+8% de dano do tipo')
         : this.t(def.description);
-      items.push({ id: def.id, name: this.t(def.name), description, kind: 'passive' });
+      choices.push({ id: def.id, name: this.t(def.name), description, kind: 'passive' });
     }
+    return choices;
+  }
+
+  private rollChoices(pool: readonly Choice[], limit: number): Choice[] {
+    const moves = pool.filter(choice => choice.kind === 'weapon');
+    const items = pool.filter(choice => choice.kind === 'passive');
     const result: Choice[] = [];
     const take = (options: Choice[]): void => {
       const [choice] = options.splice(Math.floor(Math.random() * options.length), 1);
       if (choice) result.push({ ...choice, tier: rollTier(Math.random(), this.player.stats.luck) });
     };
-    if (moves.length) take(moves);
-    if (items.length) take(items);
+    if (moves.length && result.length < limit) take(moves);
+    if (items.length && result.length < limit) take(items);
     const remaining = [...moves, ...items];
-    while (remaining.length && result.length < 3) take(remaining);
-    if (!result.length) {
-      result.push(
-        { id: 'berry', name: this.t(STRINGS.berry), description: this.t('Recupera HP'), kind: 'consumable' },
-        { id: 'magnet', name: this.t('Ímã'), description: this.t('Atrai todo o XP e dinheiro no chão'), kind: 'consumable' },
-      );
-    }
+    while (remaining.length && result.length < limit) take(remaining);
     return result;
   }
-  private showChoices(title: string, choices: Choice[], chest: boolean, rareCandy = false): void {
+
+  private makeChoices(limit = BASE_REWARD_CHOICES): Choice[] {
+    const choices = this.rollChoices(this.availableUpgrades(), limit);
+    return choices.length ? choices : [
+      { id: 'berry', name: this.t(STRINGS.berry), description: this.t('Recupera HP'), kind: 'consumable' },
+      { id: 'magnet', name: this.t('Ímã'), description: this.t('Atrai todo o XP e dinheiro no chão'), kind: 'consumable' },
+    ];
+  }
+
+  private showChoices(title: string, choices: Choice[], chest: boolean, rareCandy = false, banishing = false): void {
+    const tools = !chest && choices.some(choice => choice.kind !== 'consumable');
+    const alternatives = tools ? this.availableUpgrades().filter(choice => !choices.some(current => current.id === choice.id)) : [];
+    const prompt = banishing ? 'Escolha um golpe ou item para banir'
+      : rareCandy ? 'Rare Candy coletado • Escolha uma recompensa' : STRINGS.choose;
+    this.ui.querySelector('#choice')?.remove();
     this.ui.insertAdjacentHTML('beforeend', `<section id="choice" class="panel modal choice-modal" role="dialog" aria-modal="true" aria-labelledby="choice-title">
       <header class="reward-heading">
-        <div><h2 id="choice-title">${title}</h2><p>${this.t(rareCandy ? 'Rare Candy coletado • Escolha uma recompensa' : STRINGS.choose)}</p></div>
+        <div><h2 id="choice-title">${title}</h2><p>${this.t(prompt)}</p></div>
         <span class="reward-level">${this.t(STRINGS.level)} <b>${this.player.level}</b></span>
       </header>
       <div class="cards">${choices.map((choice, index) => this.choiceMarkup(choice, index)).join('')}</div>
+      ${tools ? `<footer class="reward-tools">
+        <button id="reroll-choice" type="button" ${banishing || this.rerolls === 0 || !alternatives.length ? 'disabled' : ''}>${this.t('Reroll')} <b>${this.rerolls}</b></button>
+        <button id="banish-choice" type="button" aria-pressed="${banishing}" ${this.banishes === 0 ? 'disabled' : ''}>
+          ${this.t(banishing ? 'Cancelar banimento' : 'Banir')} <b>${this.banishes}</b>
+        </button>
+      </footer>` : ''}
     </section>`);
     const buttons = this.ui.querySelectorAll<HTMLButtonElement>('[data-choice]');
-    buttons.forEach((button, index) => button.addEventListener('click', () => this.selectChoice(choices[index]!, chest)));
+    buttons.forEach((button, index) => button.addEventListener('click', () => {
+      const choice = choices[index]!;
+      if (!banishing) {
+        this.selectChoice(choice, chest);
+        return;
+      }
+      if (this.state !== 'LEVEL_UP' || this.banishes <= 0 || !tools) return;
+      this.banishes--;
+      this.bannedUpgrades.add(choice.id);
+      const next = choices.filter(other => other !== choice);
+      const [replacement] = this.rollChoices(alternatives, 1);
+      if (replacement) next.splice(index, 0, replacement);
+      this.showChoices(title, next.length ? next : this.makeChoices(this.runCapacity.rewards), chest, rareCandy);
+    }));
+    this.ui.querySelector('#reroll-choice')?.addEventListener('click', () => {
+      if (this.state !== 'LEVEL_UP' || banishing || this.rerolls <= 0 || !alternatives.length) return;
+      this.rerolls--;
+      const limit = this.runCapacity.rewards;
+      const next = this.rollChoices(alternatives, limit);
+      if (next.length < limit) next.push(...this.rollChoices(choices, limit - next.length));
+      this.showChoices(title, next, chest, rareCandy);
+    });
+    this.ui.querySelector('#banish-choice')?.addEventListener('click', () => {
+      if (this.state === 'LEVEL_UP' && this.banishes > 0) this.showChoices(title, choices, chest, rareCandy, !banishing);
+    });
     buttons[0]?.focus({ preventScroll: true });
     if (this.gamepadNavigation) focusGamepadMenu(this.gamepadMenu());
   }
@@ -577,7 +709,7 @@ export class Game {
       if (choice.id === 'magnet') this.activateMagnet();
       else this.player.heal(30);
     }
-    else if (choice.kind === 'weapon') this.weapons.add(choice.id, bonus);
+    else if (choice.kind === 'weapon') this.weapons.add(choice.id, bonus, this.runCapacity.moves);
     else if (choice.kind === 'passive') this.addPassive(choice.id, bonus);
     else {
       const slot = this.weapons.slots.find(item => item.id === choice.id.replace('evolve:', ''));
@@ -593,7 +725,7 @@ export class Game {
     const def = PASSIVES.find(item => item.id === id);
     if (!def) return;
     const slot = this.passives.find(item => item.id === id);
-    if (slot ? slot.level >= def.maxLevel : this.passives.length >= MAX_ITEM_SLOTS) return;
+    if (slot ? slot.level >= def.maxLevel : this.passives.length >= this.runCapacity.items) return;
     if (slot) slot.level++;
     else this.passives.push({ id, level: 1 });
     this.applyPassive(def, bonus);
@@ -722,14 +854,8 @@ export class Game {
     this.world.draw(ctx,this.camera.x,this.camera.y);
     this.world.drawAtmosphere(ctx,this.camera.x,this.camera.y,this.visualTime);
     for (const attack of this.bossAttacks.attacks) drawBossAttack(ctx, attack);
-    for(const p of this.pickups.items){
-      if(!p.active||!this.camera.visible(p.x,p.y))continue;
-      const key=p.kind==='xp'?'exp-candy':p.kind==='rare-candy'?'rare-candy':p.kind==='berry'?'oran-berry':p.kind==='gold'?'big-nugget':p.kind==='chest'?'poke-ball':'magnet';
-      const pulse=1+Math.sin(this.visualTime*5+p.x)*.08;
-      const size = p.kind === 'xp' || p.kind === 'gold' ? 15 : 25;
-      ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.18;ctx.fillStyle=p.kind==='rare-candy'?'#f7a1f1':p.kind==='xp'?'#8dd7ff':'#ffe477';ctx.beginPath();ctx.arc(p.x,p.y-size*.36,size*.72*pulse,0,Math.PI*2);ctx.fill();ctx.restore();
-      this.sprites.draw(ctx,this.api.get(`item-${key}`),p.x,p.y,size*pulse,1,this.visualTime,0,{spawn:p.age});
-    }
+    this.drawPickups(ctx, this.pickups.items);
+    this.drawPickups(ctx, this.capturePickups.items);
     const scale = Math.min(width / this.camera.width, height / this.camera.height);
     const halfWidth = width / (2 * scale);
     const halfHeight = height / (2 * scale);
@@ -745,6 +871,10 @@ export class Game {
       if(!enemy.active||!this.camera.visible(enemy.x,enemy.y))continue;
       if (enemy.boss || enemy.shiny || enemy.statusTimer > 0) this.drawEnemyEffects(ctx, enemy);
       this.sprites.draw(ctx,this.api.get(`${enemy.shiny?'shiny-':''}pokemon-${enemy.definitionId}`),enemy.x,enemy.y,enemy.radius*(enemy.boss?2.8:2.5),enemy.x<this.player.x?-1:1,this.visualTime,enemy.flash,{moving:true,boss:enemy.boss,shiny:enemy.shiny,spawn:enemy.age});
+      if (enemy.captureTarget) {
+        const marker = this.api.get('item-great-ball');
+        this.sprites.draw(ctx, marker, enemy.x, enemy.y - enemy.radius * 2.8, 14);
+      }
     }
     for (const shot of this.enemyShots.projectiles.items) {
       if (!shot.active || !this.camera.visible(shot.x, shot.y)) continue;
@@ -779,6 +909,24 @@ export class Game {
     }
     this.input.draw(ctx);
   }
+  private drawPickups(ctx: CanvasRenderingContext2D, items: readonly Pickup[]): void {
+    for (const p of items) {
+      if (!p.active || !this.camera.visible(p.x, p.y)) continue;
+      const key = PICKUP_SPRITES[p.kind];
+      const pulse = 1 + Math.sin(this.visualTime * 5 + p.x) * .08;
+      const size = p.kind === 'xp' || p.kind === 'gold' ? 15 : 25;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = p.kind === 'capture' ? .34 : .18;
+      ctx.fillStyle = p.kind === 'capture' ? '#75a7ff' : p.kind === 'rare-candy' ? '#f7a1f1' : p.kind === 'xp' ? '#8dd7ff' : '#ffe477';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - size * .36, size * .72 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      this.sprites.draw(ctx, this.api.get(`item-${key}`), p.x, p.y, size * pulse, 1, this.visualTime, 0, { spawn: p.age });
+    }
+  }
+
   private drawPlayer(ctx: CanvasRenderingContext2D): void {
     const { player, evolution } = this;
     const progress = evolution ? 1 - evolution.remaining / EVOLUTION_SECONDS : 0;
@@ -899,7 +1047,50 @@ export class Game {
     const muted = this.ui.querySelector<HTMLInputElement>('#muted');
     if (muted) muted.checked = this.audio.muted;
   }
-  private showMart():void{this.ui.innerHTML=`<main class="panel collection-screen mart-screen"><header class="screen-header"><button id="back" class="back-button">‹ ${this.t(STRINGS.back)}</button><div class="mart-heading"><img src="${this.api.uiSprite('item-coin-case')}" alt=""><div><h2>${this.t(STRINGS.mart)}</h2><p>${this.t("Melhorias permanentes")}</p></div></div><strong class="wallet"><small>${this.t(STRINGS.coins)}</small>${this.currencyMarkup(this.save.data.coins)}</strong></header><div class="shop-list">${SHOP_UPGRADES.map((item,index)=>{const level=this.save.data.upgrades[item.id]??0;const cost=shopCost(item.baseCost,level);return `<button data-buy="${item.id}" style="--delay:${index*25}ms" ${level>=item.maxLevel?'disabled':''}><span class="shop-icon"><img src="${this.api.uiSprite(`item-${['oran-berry','muscle-band','pretty-wing','magnet','lucky-egg','scope-lens','amulet-coin','poke-ball','spell-tag','revive'][index] ?? 'poke-ball'}`)}" alt=""></span><span class="shop-copy"><strong>${this.t(item.name)}</strong><small>${this.t(item.description)}</small><i>${Array.from({length:item.maxLevel},(_,dot)=>`<b class="${dot<level?'filled':''}"></b>`).join('')}</i></span><span class="shop-price">${level>=item.maxLevel?this.t("MÁXIMO"):this.currencyMarkup(cost)}</span></button>`;}).join('')}</div><div class="actions"><button id="refund">↺ ${this.t("Reembolsar tudo")}</button></div></main>`;this.ui.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach(button=>button.addEventListener('click',()=>{const def=SHOP_UPGRADES.find(item=>item.id===button.dataset.buy);if(!def)return;const level=this.save.data.upgrades[def.id]??0;const cost=shopCost(def.baseCost,level);if(level<def.maxLevel&&this.save.data.coins>=cost){this.save.data.coins-=cost;this.save.data.upgrades[def.id]=level+1;this.save.save();this.showMart();}}));this.ui.querySelector('#refund')?.addEventListener('click',()=>{this.save.resetUpgrades();this.showMart();});this.ui.querySelector('#back')?.addEventListener('click',()=>this.showMenu());}
+  private showMart(focusId?: string): void {
+    const { data } = this.save;
+    this.ui.innerHTML = `<main class="panel collection-screen mart-screen">
+      <header class="screen-header">
+        <button id="back" class="back-button">‹ ${this.t(STRINGS.back)}</button>
+        <div class="mart-heading"><img src="${this.api.uiSprite('item-coin-case')}" alt=""><div>
+          <h2>${this.t(STRINGS.mart)}</h2><p>${this.t('Melhorias permanentes')}</p>
+        </div></div>
+        <strong class="wallet"><small>${this.t(STRINGS.coins)}</small>${this.currencyMarkup(data.coins)}</strong>
+      </header>
+      <div class="shop-list">${SHOP_UPGRADES.map((item, index) => {
+        const level = shopLevel(item, data.upgrades[item.id]);
+        const cost = shopCost(item.baseCost, level);
+        const maxed = level >= item.maxLevel;
+        return `<button data-buy="${item.id}" style="--delay:${index * 25}ms" ${maxed ? 'disabled' : ''}>
+          <span class="shop-icon"><img src="${this.api.uiSprite(`item-${item.sprite}`)}" alt=""></span>
+          <span class="shop-copy"><strong>${this.t(item.name)}</strong><small>${this.t(item.description)}</small>
+            <i>${Array.from({ length: item.maxLevel }, (_, dot) => `<b class="${dot < level ? 'filled' : ''}"></b>`).join('')}</i>
+          </span>
+          <span class="shop-price">${maxed ? this.t('MÁXIMO') : this.currencyMarkup(cost)}</span>
+        </button>`;
+      }).join('')}</div>
+      <div class="actions"><button id="refund">↺ ${this.t('Reembolsar tudo')}</button></div>
+    </main>`;
+    this.ui.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach(button => {
+      button.addEventListener('click', () => {
+        const item = SHOP_UPGRADES.find(candidate => candidate.id === button.dataset.buy);
+        if (!item) return;
+        const level = shopLevel(item, data.upgrades[item.id]);
+        const cost = shopCost(item.baseCost, level);
+        if (level >= item.maxLevel || data.coins < cost) return;
+        data.coins -= cost;
+        data.upgrades[item.id] = level + 1;
+        this.save.save();
+        this.showMart(item.id);
+      });
+    });
+    if (focusId) this.ui.querySelector<HTMLButtonElement>(`[data-buy="${focusId}"]:enabled`)?.focus();
+    this.ui.querySelector('#refund')?.addEventListener('click', () => {
+      this.save.resetUpgrades();
+      this.showMart();
+    });
+    this.ui.querySelector('#back')?.addEventListener('click', () => this.showMenu());
+  }
   private showPokedex(regionId = 'kanto', focusRegion = false): void {
     const data = this.save.data;
     const region = REGIONS.find(item => item.id === regionId) ?? REGIONS[0]!;
@@ -939,6 +1130,7 @@ export class Game {
           : PokeApiService.pokemonRequest(enemy.id, enemy.name).url}" loading="lazy" alt=""></span>
         <strong>${record?.seen ? enemy.name : '???'}</strong>
         <small>${record?.seen ? `${record.kills} ${this.t('abates')}` : this.t('Não descoberto')}</small>
+        ${record?.seen ? this.captureStatusMarkup(enemy.id) : ''}
       </article>`).join('')}</div>
     </main>`;
     this.ui.querySelector('#back')?.addEventListener('click', () => this.showMenu());
@@ -953,6 +1145,50 @@ export class Game {
         }, { once: true });
       });
     }
+  }
+  private captureStatusMarkup(id: number): string {
+    const target = CAPTURE_STARTERS.find(starter => starter.line[0]!.id === id);
+    if (!target) return '';
+    const caught = this.save.data.unlockedStarters.includes(target.id);
+    return `<small class="dex-capture-status">${this.t(caught ? 'Capturado' : 'Capturável')}</small>`;
+  }
+
+  private showDailyMissions(): void {
+    const daily = this.save.dailyProgress();
+    this.save.flushDaily();
+    const missions = dailyMissions(daily.day);
+    this.ui.innerHTML = `<main class="panel collection-screen daily-screen">
+      <header class="screen-header">
+        <button id="back" class="back-button">‹ ${this.t(STRINGS.back)}</button>
+        <div class="mart-heading"><img src="${this.api.uiSprite('item-star-piece')}" alt="">
+          <div><h2>${this.t('Missões diárias')}</h2><p>${this.t('As missões renovam à meia-noite, no horário local.')}</p></div>
+        </div>
+        <div class="wallet">${this.currencyMarkup(this.save.data.coins)}</div>
+      </header>
+      <div class="daily-list">${missions.map(mission => {
+        const progress = daily.progress[mission.id];
+        const claimed = daily.claimed.includes(mission.id);
+        const ready = progress >= mission.target;
+        const format = (value: number): string => mission.id === 'survival' ? this.formatTime(value) : String(value);
+        return `<article class="daily-mission">
+          <div class="daily-objective">
+            <strong id="daily-${mission.id}-title">${this.t(mission.label)}</strong>
+            <small>${format(progress)} / ${format(mission.target)}</small>
+            <progress aria-labelledby="daily-${mission.id}-title" value="${progress}" max="${mission.target}"></progress>
+          </div>
+          <div class="daily-payment">${this.currencyMarkup(mission.reward)}
+            <button id="daily-${mission.id}-claim" ${claimed || !ready ? 'disabled' : ''}>${this.t(claimed ? 'Resgatado' : 'Resgatar')}</button>
+          </div>
+        </article>`;
+      }).join('')}</div>
+    </main>`;
+    for (const mission of missions) {
+      this.ui.querySelector(`#daily-${mission.id}-claim`)?.addEventListener('click', () => {
+        this.save.claimDaily(mission.id, daily.day);
+        this.showDailyMissions();
+      });
+    }
+    this.ui.querySelector('#back')?.addEventListener('click', () => this.showMenu());
   }
   private showOptions(focusLanguage = false, fromPause = false): void {
     const options = this.save.data.options;
@@ -1093,7 +1329,7 @@ export class Game {
     const slots = this.ui.querySelector('#slots');
     if (!slots) return;
     const empty = `<span class="empty-slot" aria-label="${this.t('Espaço vazio')}"></span>`;
-    const weapons = Array.from({ length: MAX_WEAPON_SLOTS }, (_, index) => {
+    const weapons = Array.from({ length: this.runCapacity.moves }, (_, index) => {
       const slot = this.weapons.slots[index];
       if (!slot) return empty;
       const weapon = WEAPONS.find(item => item.id === slot.id);
@@ -1102,7 +1338,7 @@ export class Game {
       const color = TYPE_UI[weapon.type]?.color ?? TYPE_UI.normal!.color;
       return `<span style="--slot:${color}" title="${name}"><img src="${this.api.uiSprite(`type-${weapon.type}`)}" alt="${name}"><b>${slot.evolved ? '★' : slot.level}</b></span>`;
     }).join('');
-    const items = Array.from({ length: MAX_ITEM_SLOTS }, (_, index) => {
+    const items = Array.from({ length: this.runCapacity.items }, (_, index) => {
       const slot = this.passives[index];
       if (!slot) return empty;
       const item = PASSIVES.find(candidate => candidate.id === slot.id);

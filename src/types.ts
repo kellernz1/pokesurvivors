@@ -1,8 +1,8 @@
 export const POKEMON_TYPES = ['normal', 'fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy'] as const;
 export type PokemonType = typeof POKEMON_TYPES[number];
 export type GameState = 'LOADING' | 'MENU' | 'PLAYING' | 'LEVEL_UP' | 'CHEST' | 'PAUSED' | 'GAME_OVER' | 'VICTORY';
-export const MAX_WEAPON_SLOTS = 6;
-export const MAX_ITEM_SLOTS = 6;
+export const BASE_WEAPON_SLOTS = 3;
+export const BASE_ITEM_SLOTS = 4;
 export interface Vector2 { x: number; y: number }
 export interface Stats {
   maxHp: number; regen: number; armor: number; moveSpeed: number; damageMult: number;
