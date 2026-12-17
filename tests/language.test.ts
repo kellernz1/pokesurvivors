@@ -321,6 +321,8 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     crateRoll.mockRestore();
   }
   expect(game['pickups'].items.filter(item => item.active && item.kind === 'gold')).toHaveLength(1);
+  expect(game['worldRewardIcon']?.kind).toBe('gold');
+  expect(game['banner']).toBe(0);
   expect(controls.get('world-interact')!.textContent).toBe('');
 
   game.player.x = 285;
@@ -331,11 +333,14 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
   game['updatePlaying'](0);
   game.input.consume();
   expect(controls.get('world-interact')!.textContent).toBe('Colher Oran Berry');
+  game['banner'] = 0;
   game.player.hp = 40;
   controls.get('world-interact')!.dispatchEvent(new Event('click'));
   game['updatePlaying'](0);
   game.input.consume();
   expect(game.player.hp).toBe(70);
+  expect(game['worldRewardIcon']?.kind).toBe('berry');
+  expect(game['banner']).toBe(0);
   expect(controls.get('world-interact')!.textContent).toBe('');
 
   game.start();
@@ -360,4 +365,22 @@ it('mantém a escolha de idioma e navega pelos menus da Pokédex e da pausa', ()
     critRoll.mockRestore();
   }
   expect(edgeHp - edgeEnemy.hp).toBeCloseTo(15);
+
+  game.start();
+  game.player.x = 110;
+  game.player.y = 105;
+  game['spawnPickup'](400, 105, 'xp', 1);
+  const magnetRoll = vi.spyOn(Math, 'random').mockReturnValue(.01);
+  try {
+    game.input.interactPressed = true;
+    game['updatePlaying'](0);
+    game.input.consume();
+  } finally {
+    magnetRoll.mockRestore();
+  }
+  expect(game['worldRewardIcon']?.kind).toBe('magnet');
+  game.player.x = 150;
+  game['updatePlaying'](0);
+  expect(game['pickups'].items.find(item => item.active && item.kind === 'xp')?.magnetized).toBe(true);
+  expect(game['banner']).toBe(0);
 });

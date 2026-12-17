@@ -22,6 +22,7 @@ interface PassiveSlot {id:string;level:number}
 interface Choice {id:string;name:string;description:string;kind:'weapon'|'passive'|'evolve'|'consumable';tier?:UpgradeTier}
 const GOLD_DROP_CHANCE = .09;
 const MAGNET_DROP_CHANCE = .004;
+const WORLD_REWARD_ICON_SECONDS = .85;
 const PICKUP_SPRITES: Record<PickupKind, string> = {
   xp: 'exp-candy', 'rare-candy': 'rare-candy', berry: 'oran-berry', gold: 'big-nugget',
   chest: 'poke-ball', magnet: 'magnet', capture: 'great-ball',
@@ -64,6 +65,7 @@ export class Game {
   private dailySeconds = 0;
   private dailySaveSeconds = 0;
   private readonly worldObjects = new WorldObjects();
+  private worldRewardIcon?: { x: number; y: number; kind: 'gold' | 'magnet' | 'berry'; remaining: number };
   private interactionLabel = '';
   constructor(readonly canvas:HTMLCanvasElement,readonly ui:HTMLElement,readonly api:PokeApiService){this.input=new Input(canvas);this.save=new SaveManager(typeof localStorage==='undefined'?undefined:localStorage);this.applyLanguage();this.audio.muted=this.save.data.options.muted;this.resize();addEventListener('resize',()=>this.resize());addEventListener('pagehide',()=>this.save.flushDaily());addEventListener('keydown',event=>{if(!event.repeat&&/^Digit[1-4]$/.test(event.code)){const index=Number(event.code.slice(-1))-1;this.ui.querySelectorAll<HTMLButtonElement>('[data-choice]')[index]?.click();}});}
 
@@ -211,6 +213,7 @@ export class Game {
     this.waves.reset();
     this.pickups.clear();
     this.worldObjects.reset();
+    this.worldRewardIcon = undefined;
     this.capturePickups.clear();
     this.captureEncounter = rollCaptureEncounter(this.save.data.unlockedStarters);
     this.dailySeconds = 0;
@@ -305,6 +308,10 @@ export class Game {
   }
   private updatePlaying(dt: number): void {
     this.banner = Math.max(0, this.banner - dt);
+    if (this.worldRewardIcon) {
+      this.worldRewardIcon.remaining -= dt;
+      if (this.worldRewardIcon.remaining <= 0) this.worldRewardIcon = undefined;
+    }
     if (this.evolution) {
       this.setInteractionPrompt('');
       const revealAt = EVOLUTION_SECONDS * (1 - EVOLUTION_REVEAL);
@@ -518,7 +525,7 @@ export class Game {
       if (enemy.definitionId === 150) this.finish(true);
     }
   }
-  private spawnPickup(x: number, y: number, kind: PickupKind, value: number): boolean {
+  private spawnPickup(x: number, y: number, kind: PickupKind, value: number, fromCrate = false): boolean {
     let pickup = this.pickups.acquire();
     if (!pickup && kind === 'magnet') {
       const xp = this.pickups.items.find(item => item.active && item.kind === 'xp' && !item.magnetized);
@@ -528,7 +535,7 @@ export class Game {
       }
     }
     if (pickup) {
-      pickup.spawn(x, y, kind, value);
+      pickup.spawn(x, y, kind, value, fromCrate);
       return true;
     }
     if (kind === 'xp') {
@@ -552,24 +559,19 @@ export class Game {
       this.player.hp += healed;
       this.particles.burst(object.x, object.y - 22, '#93e67f', 7);
       this.audio.play('pickup');
-      this.showBanner(`${this.t('Oran Berry')} · +${Math.ceil(healed)} HP`);
+      this.worldRewardIcon = { x: object.x, y: object.y - 48, kind: 'berry', remaining: WORLD_REWARD_ICON_SECONDS };
       return;
     }
 
     this.particles.burst(object.x, object.y - 12, '#dcaa70', 6);
     this.audio.play('hit');
     const loot = rollCrateLoot();
-    if (!loot) {
-      this.showBanner(this.t('Caixa vazia'));
-      return;
+    if (!loot) return;
+    this.worldRewardIcon = { x: object.x, y: object.y, kind: loot.kind, remaining: WORLD_REWARD_ICON_SECONDS };
+    if (!this.spawnPickup(object.x, object.y, loot.kind, loot.value, true)) {
+      if (loot.kind === 'magnet') this.activateMagnet(false);
+      else this.collectGold(loot.value);
     }
-    const dropped = this.spawnPickup(object.x, object.y, loot.kind, loot.value);
-    if (!dropped && loot.kind === 'magnet') {
-      this.activateMagnet();
-      return;
-    }
-    if (!dropped) this.collectGold(loot.value);
-    this.showBanner(this.t(loot.kind === 'gold' ? 'Dinheiro na caixa!' : 'Ímã na caixa!'));
   }
 
   private setInteractionPrompt(label: string): void {
@@ -608,7 +610,7 @@ export class Game {
     } else if (pickup.kind === 'berry') {
       this.player.heal(pickup.value);
     } else if (pickup.kind === 'magnet') {
-      this.activateMagnet();
+      this.activateMagnet(!pickup.fromCrate);
     } else if (pickup.kind === 'capture') {
       const target = CAPTURE_STARTERS.find(starter => starter.line[0]!.id === pickup.value);
       if (!target || this.save.data.unlockedStarters.includes(target.id)) return;
@@ -619,11 +621,11 @@ export class Game {
       this.openChest();
     }
   }
-  private activateMagnet(): void {
+  private activateMagnet(showBanner = true): void {
     for (const item of this.pickups.items) {
       if (item.active && (item.kind === 'xp' || item.kind === 'gold')) item.magnetized = true;
     }
-    this.showBanner(this.t('Ímã coletado!'));
+    if (showBanner) this.showBanner(this.t('Ímã coletado!'));
   }
   private openLevelUp(): void {
     if (this.state !== 'PLAYING' || this.evolution) return;
@@ -973,6 +975,19 @@ export class Game {
       drawEvolutionEnergy(ctx, this.player.x, this.player.y, progress);
     }
     this.drawPlayer(ctx);
+    if (this.state === 'PLAYING' && this.worldRewardIcon && this.camera.visible(this.worldRewardIcon.x, this.worldRewardIcon.y)) {
+      const { x, y, kind, remaining } = this.worldRewardIcon;
+      const icon = this.api.get(`item-${PICKUP_SPRITES[kind]}`);
+      if (icon) {
+        const { crop } = icon;
+        const size = 24;
+        const lift = (1 - remaining / WORLD_REWARD_ICON_SECONDS) * 24;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, remaining * 4);
+        ctx.drawImage(icon.source, crop.x, crop.y, crop.width, crop.height, x - size / 2, y - size - 22 - lift, size, size);
+        ctx.restore();
+      }
+    }
     const particleMargin = 96 + 16 / scale + this.camera.shake;
     this.particles.draw(ctx, this.camera.x - halfWidth - particleMargin, this.camera.y - halfHeight - particleMargin,
       this.camera.x + halfWidth + particleMargin, this.camera.y + halfHeight + particleMargin, this.save.data.options.effectShadows);
